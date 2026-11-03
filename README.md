@@ -4,6 +4,13 @@
 [![Language](https://img.shields.io/badge/Language-C%23%20%2F%20.NET-512BD4?logo=csharp)](https://docs.microsoft.com/dotnet/csharp/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Developer](https://img.shields.io/badge/Developer-Febin-brightgreen)](https://github.com/febin-ani)
+[![Release](https://img.shields.io/github/v/release/febin-ani/DynamicIsland-Windows?color=blue&logo=github)](https://github.com/febin-ani/DynamicIsland-Windows/releases/latest)
+
+<p align="center">
+  <a href="https://github.com/febin-ani/DynamicIsland-Windows/releases/download/v1.0.0/DynamicIsland.exe">
+    <img src="https://img.shields.io/badge/Download-DynamicIsland.exe%20(Direct%20Download)-238636?style=for-the-badge&logo=windows&logoColor=white" alt="Download Executable" />
+  </a>
+</p>
 
 A sleek, feature-packed **Dynamic Island** power utility and presentation toolkit for Windows 10 and 11, crafted with a pure OLED black aesthetic (`#000000`), fluid spring animations, precision optical magnification, an interactive eyedropper, and a clipboard manager.
 
@@ -67,8 +74,9 @@ All shortcuts use the conflict-free `Ctrl + Alt + ...` combination:
 
 ## 🚀 Quick Start & Installation
 
-### Option 1: Run Precompiled Binary
-Download `DynamicIsland.exe` from the latest release and run it. No installer or runtime dependencies required.
+### Option 1: Run Precompiled Binary (Recommended)
+1. Download **[DynamicIsland.exe (v1.0.0)](https://github.com/febin-ani/DynamicIsland-Windows/releases/download/v1.0.0/DynamicIsland.exe)**.
+2. Double-click to run — **zero installation required**! (You can also find it under [GitHub Releases](https://github.com/febin-ani/DynamicIsland-Windows/releases)).
 
 ### Option 2: Build from Source (Zero Dependencies)
 You don't need Visual Studio installed. Any standard Windows installation includes Microsoft .NET C# Compiler (`csc.exe`):
