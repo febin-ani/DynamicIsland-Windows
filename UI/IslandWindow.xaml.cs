@@ -543,8 +543,15 @@ public partial class IslandWindow : Window
             CompactArt.Source = ExpandedArt.Source = s.Artwork;
             CompactTitle.Text = s.Title;
             MediaTitle.Text = s.Title;
-            MediaArtist.Text = s.Artist;
-            MediaApp.Text = s.AppName;
+            // Videos often have no artist: show the source (e.g. "Brave") there instead of a blank line.
+            MediaArtist.Text = string.IsNullOrEmpty(s.Artist) ? s.AppName : s.Artist;
+            MediaApp.Text = string.IsNullOrEmpty(s.Artist) ? "" : s.AppName;
+            LayoutArtwork(s);
+            NextButton.IsEnabled = s.CanNext;
+            PreviousButton.IsEnabled = s.CanPrevious;
+            NextButton.Opacity = s.CanNext ? 1 : 0.35;
+            PreviousButton.Opacity = s.CanPrevious ? 1 : 0.35;
+            ProgressTrack.Cursor = s.CanSeek ? Cursors.Hand : Cursors.Arrow;
             PlayPauseButton.Content = s.IsPlaying ? "" : "";
             PlayPauseButton.ToolTip = s.IsPlaying ? "Pause" : "Play";
             var accent = new SolidColorBrush(s.Accent);
@@ -566,6 +573,22 @@ public partial class IslandWindow : Window
         Resolve();
     }
 
+    /// <summary>Square covers stay square; wide video thumbnails get a 16:9 frame instead of a crop.</summary>
+    private void LayoutArtwork(MediaSnapshot s)
+    {
+        bool wide = s.Artwork != null ? s.ArtAspect >= 1.3 : s.IsVideo;
+        string glyph = s.IsVideo ? "\uE714" : "\uE8D6"; // video / music placeholder
+        CompactArtGlyph.Text = ExpandedArtGlyph.Text = glyph;
+
+        double cw = wide ? 36 : 22, ch = 22;
+        CompactArtBox.Width = cw; CompactArtBox.Height = ch;
+        CompactArtClip.Rect = new Rect(0, 0, cw, ch);
+
+        double ew = wide ? 96 : 60, eh = wide ? 54 : 60;
+        ExpandedArtBox.Width = ew; ExpandedArtBox.Height = eh;
+        ExpandedArtClip.Rect = new Rect(0, 0, ew, eh);
+    }
+
     private void UpdateProgress()
     {
         var s = _nowPlaying;
@@ -582,7 +605,7 @@ public partial class IslandWindow : Window
     private void ProgressTrack_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
         var s = _nowPlaying;
-        if (s == null || s.Duration <= TimeSpan.Zero || ProgressTrack.ActualWidth <= 0) return;
+        if (s == null || !s.CanSeek || ProgressTrack.ActualWidth <= 0) return;
         double frac = Math.Clamp(e.GetPosition(ProgressTrack).X / ProgressTrack.ActualWidth, 0, 1);
         _ = _media.Seek(TimeSpan.FromSeconds(s.Duration.TotalSeconds * frac));
         e.Handled = true;

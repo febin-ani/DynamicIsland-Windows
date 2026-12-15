@@ -140,12 +140,12 @@
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <Border Width="22" Height="22" CornerRadius="6" Background="#2C2C2E" VerticalAlignment="Center">
+                    <Border x:Name="CompactArtBox" Width="22" Height="22" CornerRadius="6" Background="#2C2C2E" VerticalAlignment="Center">
                         <Border.Clip>
-                            <RectangleGeometry Rect="0,0,22,22" RadiusX="6" RadiusY="6"/>
+                            <RectangleGeometry x:Name="CompactArtClip" Rect="0,0,22,22" RadiusX="6" RadiusY="6"/>
                         </Border.Clip>
                         <Grid>
-                            <TextBlock Text="&#xE8D6;" FontFamily="{StaticResource Icons}" FontSize="11" Foreground="{StaticResource Dim}"
+                            <TextBlock x:Name="CompactArtGlyph" Text="&#xE8D6;" FontFamily="{StaticResource Icons}" FontSize="11" Foreground="{StaticResource Dim}"
                                        HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             <Image x:Name="CompactArt" Stretch="UniformToFill"/>
                         </Grid>
@@ -214,12 +214,12 @@
                                 <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
-                            <Border Width="60" Height="60" CornerRadius="12" Background="#1C1C1E">
+                            <Border x:Name="ExpandedArtBox" Width="60" Height="60" CornerRadius="12" Background="#1C1C1E">
                                 <Border.Clip>
-                                    <RectangleGeometry Rect="0,0,60,60" RadiusX="12" RadiusY="12"/>
+                                    <RectangleGeometry x:Name="ExpandedArtClip" Rect="0,0,60,60" RadiusX="12" RadiusY="12"/>
                                 </Border.Clip>
                                 <Grid>
-                                    <TextBlock Text="&#xE8D6;" FontFamily="{StaticResource Icons}" FontSize="22" Foreground="{StaticResource Dim}"
+                                    <TextBlock x:Name="ExpandedArtGlyph" Text="&#xE8D6;" FontFamily="{StaticResource Icons}" FontSize="22" Foreground="{StaticResource Dim}"
                                                HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                     <Image x:Name="ExpandedArt" Stretch="UniformToFill"/>
                                 </Grid>
@@ -248,10 +248,10 @@
                         </Grid>
 
                         <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,4,0,0">
-                            <Button Style="{StaticResource IconButton}" Content="&#xE892;" Click="Previous_Click" ToolTip="Previous"/>
+                            <Button x:Name="PreviousButton" Style="{StaticResource IconButton}" Content="&#xE892;" Click="Previous_Click" ToolTip="Previous"/>
                             <Button x:Name="PlayPauseButton" Style="{StaticResource IconButton}" Content="&#xE768;" FontSize="20"
                                     Width="44" Height="44" Margin="14,0" Click="PlayPause_Click"/>
-                            <Button Style="{StaticResource IconButton}" Content="&#xE893;" Click="Next_Click" ToolTip="Next"/>
+                            <Button x:Name="NextButton" Style="{StaticResource IconButton}" Content="&#xE893;" Click="Next_Click" ToolTip="Next"/>
                         </StackPanel>
 
                         <TextBlock x:Name="NothingPlaying" Grid.RowSpan="3" Text="Nothing playing" Foreground="{StaticResource Dim}"

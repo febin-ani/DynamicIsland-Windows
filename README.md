@@ -7,7 +7,7 @@ It sits at the top of your main screen as a black pill and changes shape with sp
 | State | What it shows |
 |---|---|
 | **Idle** | A small pill. Hover or click it to open. |
-| **Now playing** | Album art, track title, and level bars tinted with the cover's color. Works with Spotify, browsers, Media Player, and any app that reports to Windows' media controls. |
+| **Now playing** | Anything Windows knows is playing: music (Spotify, Apple Music, Media Player), YouTube and other video or audio sites in Chrome, Edge, Brave, Firefox and Opera, video players, podcasts. Shows the artwork (16:9 for videos), title, artist or channel, and level bars tinted with the artwork's color. If several apps have media, the one actually playing wins. |
 | **Toasts** | Volume level, charger plugged or unplugged, low battery, text copied, color picked. |
 | **Expanded** | Media card with artwork, a seekable progress bar and play / pause / next / previous. A **Clipboard** tab with your last 20 copied texts (click one to copy it again), and a **Tools** tab with the magnifiers and color picker. |
 | **Magnifier on** | Which magnifier is running and its zoom level. |
@@ -35,6 +35,8 @@ It sits at the top of your main screen as a black pill and changes shape with sp
 | Right-click the island | Settings |
 
 The tray icon has the same actions, plus **Quit**.
+
+Apps only show up if they report to Windows' media controls (the same panel as the volume flyout). Most do; a few don't, for example VLC 3, some games, and sites that don't use the browser's media session.
 
 ## Privacy
 

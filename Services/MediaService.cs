@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -15,9 +17,13 @@ internal sealed record MediaSnapshot(
     string Artist,
     string AppName,
     bool IsPlaying,
+    bool IsVideo,
     TimeSpan Position,
     TimeSpan Duration,
     DateTimeOffset PositionSampledAt,
+    bool CanSeek,
+    bool CanNext,
+    bool CanPrevious,
     ImageSource? Artwork,
     Color Accent)
 {
@@ -30,21 +36,29 @@ internal sealed record MediaSnapshot(
             return p > Duration ? Duration : p;
         }
     }
+
+    /// <summary>Width / height of the artwork; 16:9 for most video thumbnails.</summary>
+    public double ArtAspect => Artwork is BitmapSource b && b.PixelHeight > 0 ? (double)b.PixelWidth / b.PixelHeight : 1;
 }
 
 /// <summary>
-/// Follows the system "now playing" session (Spotify, browsers, Media Player, ...) through
-/// GlobalSystemMediaTransportControls. Raises <see cref="Changed"/> on a background thread.
+/// Follows everything Windows knows is playing: music apps, YouTube and other sites in any browser,
+/// video players, podcasts, through GlobalSystemMediaTransportControls. All sessions are watched and the
+/// one that is actually playing wins, so a paused app doesn't hide a playing video.
+/// Raises <see cref="Changed"/> on a background thread.
 /// </summary>
 internal sealed class MediaService : IDisposable
 {
     private static readonly Color DefaultAccent = Color.FromRgb(0xF2, 0xF2, 0xF7);
 
+    private readonly object _gate = new();
+    private readonly List<GsmtcSession> _watched = new();
     private GsmtcManager? _manager;
     private GsmtcSession? _session;
     private string? _artKey;
-    private ImageSource? _art;
-    private Color _accent = DefaultAccent;
+    // One shared load per track: every refresh awaits the same task, so a burst of events
+    // can't publish a snapshot without the artwork that is still loading.
+    private Task<(ImageSource? Art, Color Accent)> _artTask = Task.FromResult<(ImageSource?, Color)>((null, DefaultAccent));
     private int _refreshVersion;
 
     public MediaSnapshot? Current { get; private set; }
@@ -55,8 +69,9 @@ internal sealed class MediaService : IDisposable
         try
         {
             _manager = await GsmtcManager.RequestAsync();
-            _manager.CurrentSessionChanged += (_, _) => AttachSession();
-            AttachSession();
+            _manager.SessionsChanged += (_, _) => SyncSessions();
+            _manager.CurrentSessionChanged += (_, _) => SelectAndRefresh();
+            SyncSessions();
         }
         catch (Exception ex)
         {
@@ -64,27 +79,74 @@ internal sealed class MediaService : IDisposable
         }
     }
 
-    private void AttachSession()
+    /// <summary>Subscribe to every session Windows reports, and drop the ones that went away.</summary>
+    private void SyncSessions()
     {
-        if (_session != null)
+        var current = _manager?.GetSessions().ToList() ?? new List<GsmtcSession>();
+        lock (_gate)
         {
-            _session.MediaPropertiesChanged -= OnSessionChanged;
-            _session.PlaybackInfoChanged -= OnSessionChanged;
-            _session.TimelinePropertiesChanged -= OnSessionChanged;
+            foreach (var gone in _watched.Where(w => !current.Any(c => SameSession(c, w))).ToList())
+            {
+                Unsubscribe(gone);
+                _watched.Remove(gone);
+            }
+            foreach (var added in current.Where(c => !_watched.Any(w => SameSession(c, w))))
+            {
+                added.MediaPropertiesChanged += OnSessionChanged;
+                added.PlaybackInfoChanged += OnSessionChanged;
+                added.TimelinePropertiesChanged += OnSessionChanged;
+                _watched.Add(added);
+            }
         }
+        SelectAndRefresh();
+    }
 
-        _session = _manager?.GetCurrentSession();
+    private static bool SameSession(GsmtcSession a, GsmtcSession b) =>
+        ReferenceEquals(a, b) || a.Equals(b);
 
-        if (_session != null)
+    private void Unsubscribe(GsmtcSession s)
+    {
+        try
         {
-            _session.MediaPropertiesChanged += OnSessionChanged;
-            _session.PlaybackInfoChanged += OnSessionChanged;
-            _session.TimelinePropertiesChanged += OnSessionChanged;
+            s.MediaPropertiesChanged -= OnSessionChanged;
+            s.PlaybackInfoChanged -= OnSessionChanged;
+            s.TimelinePropertiesChanged -= OnSessionChanged;
+        }
+        catch { /* the app already closed */ }
+    }
+
+    private void OnSessionChanged(GsmtcSession sender, object args) => SelectAndRefresh();
+
+    /// <summary>
+    /// Playing beats paused. Among playing sessions keep the one already shown (no flicker), then
+    /// Windows' "current" one, then any. With nothing playing, keep showing the last one.
+    /// </summary>
+    private void SelectAndRefresh()
+    {
+        lock (_gate)
+        {
+            var system = _manager?.GetCurrentSession();
+            var sessions = _watched.ToList();
+
+            bool IsPlaying(GsmtcSession? s)
+            {
+                try { return s?.GetPlaybackInfo()?.PlaybackStatus == PlaybackStatus.Playing; }
+                catch { return false; }
+            }
+            bool Alive(GsmtcSession? s) => s != null && sessions.Any(w => SameSession(w, s));
+
+            GsmtcSession? pick =
+                (Alive(_session) && IsPlaying(_session)) ? _session :
+                (Alive(system) && IsPlaying(system)) ? system :
+                sessions.FirstOrDefault(IsPlaying) ??
+                (Alive(_session) ? _session : null) ??
+                (Alive(system) ? system : null) ??
+                sessions.FirstOrDefault();
+
+            _session = pick;
         }
         _ = RefreshAsync();
     }
-
-    private void OnSessionChanged(GsmtcSession sender, object args) => _ = RefreshAsync();
 
     private async Task RefreshAsync()
     {
@@ -110,28 +172,51 @@ internal sealed class MediaService : IDisposable
                 return;
             }
 
-            string key = $"{session.SourceAppUserModelId}|{props.Title}|{props.Artist}|{props.AlbumTitle}";
-            if (key != _artKey)
+            // Browsers often send the title first and the artwork a moment later, so whether a
+            // thumbnail exists is part of the key: its arrival triggers a reload.
+            string key = $"{session.SourceAppUserModelId}|{props.Title}|{props.Artist}|{props.AlbumTitle}|{props.Thumbnail != null}";
+            Task<(ImageSource? Art, Color Accent)> artTask;
+            lock (_gate)
             {
-                _artKey = key;
-                (_art, _accent) = await LoadArtworkAsync(props.Thumbnail);
-                if (version != System.Threading.Volatile.Read(ref _refreshVersion)) return;
+                if (key != _artKey)
+                {
+                    _artKey = key;
+                    _artTask = LoadArtworkAsync(props.Thumbnail);
+                }
+                artTask = _artTask;
             }
+            var (art, accent) = await artTask;
+            if (version != System.Threading.Volatile.Read(ref _refreshVersion)) return;
+
+            string app = FriendlyAppName(session.SourceAppUserModelId);
+            // Videos usually have no artist; browsers put the channel in Artist when they know it.
+            string artist = !string.IsNullOrWhiteSpace(props.Artist) ? props.Artist
+                          : !string.IsNullOrWhiteSpace(props.AlbumArtist) ? props.AlbumArtist
+                          : !string.IsNullOrWhiteSpace(props.Subtitle) ? props.Subtitle
+                          : "";
+            bool isVideo = props.PlaybackType == Windows.Media.MediaPlaybackType.Video
+                        || playback?.PlaybackType == Windows.Media.MediaPlaybackType.Video;
+            var controls = playback?.Controls;
+            var duration = timeline.EndTime - timeline.StartTime;
 
             Publish(new MediaSnapshot(
                 props.Title.Trim(),
-                string.IsNullOrWhiteSpace(props.Artist) ? props.AlbumArtist ?? "" : props.Artist,
-                FriendlyAppName(session.SourceAppUserModelId),
+                artist.Trim(),
+                app,
                 playback?.PlaybackStatus == PlaybackStatus.Playing,
-                timeline.Position,
-                timeline.EndTime - timeline.StartTime,
+                isVideo,
+                timeline.Position - timeline.StartTime,
+                duration,
                 timeline.LastUpdatedTime,
-                _art,
-                _accent));
+                duration > TimeSpan.Zero && controls?.IsPlaybackPositionEnabled == true,
+                controls?.IsNextEnabled ?? true,
+                controls?.IsPreviousEnabled ?? true,
+                art,
+                accent));
         }
         catch (Exception ex)
         {
-            // Sessions vanish mid-call when an app closes; treat it as "nothing playing".
+            // Sessions vanish mid-call when an app or tab closes; pick again from what's left.
             Log.Warn("Media refresh failed: " + ex.Message);
             if (version == System.Threading.Volatile.Read(ref _refreshVersion)) Publish(null);
         }
@@ -205,6 +290,11 @@ internal sealed class MediaService : IDisposable
             "msedge" => "Edge",
             "chrome" => "Chrome",
             "firefox" => "Firefox",
+            "brave" => "Brave",
+            "opera" => "Opera",
+            "vivaldi" => "Vivaldi",
+            "vlc" => "VLC",
+            "ZuneVideo" => "Movies & TV",
             _ => char.ToUpperInvariant(s[0]) + s[1..],
         };
     }
@@ -224,13 +314,12 @@ internal sealed class MediaService : IDisposable
 
     public void Dispose()
     {
-        if (_session != null)
+        lock (_gate)
         {
-            _session.MediaPropertiesChanged -= OnSessionChanged;
-            _session.PlaybackInfoChanged -= OnSessionChanged;
-            _session.TimelinePropertiesChanged -= OnSessionChanged;
+            foreach (var w in _watched) Unsubscribe(w);
+            _watched.Clear();
+            _session = null;
         }
-        _session = null;
         _manager = null;
     }
 }
