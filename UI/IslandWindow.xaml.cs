@@ -22,7 +22,7 @@ public partial class IslandWindow : Window
 
     private readonly record struct Shape(double W, double H, double R);
 
-    private static readonly Shape CompactShape = new(270, 36, 18);
+    private readonly Shape CompactShape; // same height as idle: resting, the notch never grows taller
     private static readonly Shape ToastShape = new(320, 40, 20);
     private static readonly Shape ExpandedShape = new(410, 214, 34);
 
@@ -80,6 +80,7 @@ public partial class IslandWindow : Window
         // Idle size comes from settings.json (IdleWidth / IdleHeight); fully rounded ends.
         double iw = Math.Clamp(settings.IdleWidth, 60, 300), ih = Math.Clamp(settings.IdleHeight, 16, 60);
         IdleShape = new Shape(iw, ih, ih / 2);
+        CompactShape = new Shape(270, ih, ih / 2);
         _w = new Spring(iw); _h = new Spring(ih); _r = new Spring(ih / 2);
         InitializeComponent();
         Island.Width = iw;
@@ -645,7 +646,8 @@ public partial class IslandWindow : Window
         string glyph = s.IsVideo ? "\uE714" : "\uE8D6"; // video / music placeholder
         CompactArtGlyph.Text = ExpandedArtGlyph.Text = glyph;
 
-        double cw = wide ? 36 : 22, ch = 22;
+        // Fits the notch height with 4 px above and below.
+        double ch = Math.Max(12, CompactShape.H - 8), cw = wide ? Math.Round(ch * 16 / 9) : ch;
         CompactArtBox.Width = cw; CompactArtBox.Height = ch;
         CompactArtClip.Rect = new Rect(0, 0, cw, ch);
 
