@@ -70,6 +70,29 @@
             </Setter>
         </Style>
 
+        <Style x:Key="ToolTile" TargetType="Button">
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bg" CornerRadius="16" Background="#1C1C1E" Margin="4,0" Padding="8,10">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="#2C2C2E"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="#3A3A3C"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <Style x:Key="PillButton" TargetType="Button">
             <Setter Property="Foreground" Value="White"/>
             <Setter Property="FontSize" Value="11"/>
@@ -171,6 +194,7 @@
                         <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
                             <ToggleButton x:Name="MediaTab" Content="Now Playing" Style="{StaticResource TabButton}" IsChecked="True" Click="MediaTab_Click"/>
                             <ToggleButton x:Name="ClipTab" Content="Clipboard" Style="{StaticResource TabButton}" Click="ClipTab_Click"/>
+                            <ToggleButton x:Name="ToolsTab" Content="Tools" Style="{StaticResource TabButton}" Click="ToolsTab_Click"/>
                         </StackPanel>
                         <StackPanel x:Name="BatteryBadge" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                             <TextBlock x:Name="BatteryText" Foreground="{StaticResource Dim}" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
@@ -234,6 +258,39 @@
                                    FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
                     </Grid>
 
+                    <!-- Tools view -->
+                    <Grid x:Name="ToolsView" Grid.Row="1" Visibility="Collapsed">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <UniformGrid Columns="3" Margin="-4,0">
+                        <Button x:Name="LensTool" Style="{StaticResource ToolTile}" Click="LensTool_Click">
+                            <StackPanel>
+                                <TextBlock Text="&#xE71E;" FontFamily="{StaticResource Icons}" FontSize="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Magnifier lens" FontSize="12" FontWeight="SemiBold" Margin="0,8,0,0" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Ctrl+Alt+L" FontSize="10.5" Foreground="{StaticResource Dim}" Margin="0,2,0,0" HorizontalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="ZoomTool" Style="{StaticResource ToolTile}" Click="ZoomTool_Click">
+                            <StackPanel>
+                                <TextBlock Text="&#xE740;" FontFamily="{StaticResource Icons}" FontSize="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Presentation zoom" FontSize="12" FontWeight="SemiBold" Margin="0,8,0,0" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Ctrl+Alt+Z" FontSize="10.5" Foreground="{StaticResource Dim}" Margin="0,2,0,0" HorizontalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="ColorTool" Style="{StaticResource ToolTile}" Click="ColorTool_Click">
+                            <StackPanel>
+                                <TextBlock Text="&#xE790;" FontFamily="{StaticResource Icons}" FontSize="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Pick a color" FontSize="12" FontWeight="SemiBold" Margin="0,8,0,0" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Ctrl+Alt+X" FontSize="10.5" Foreground="{StaticResource Dim}" Margin="0,2,0,0" HorizontalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                        </UniformGrid>
+                        <TextBlock Grid.Row="1" Margin="0,8,0,0" HorizontalAlignment="Center" FontSize="10.5" Foreground="{StaticResource Dim}"
+                                   Text="Ctrl+Alt+Plus / Minus to zoom  ·  Ctrl+Alt+M switch mode  ·  Esc to exit"/>
+                    </Grid>
+
                     <!-- Clipboard view -->
                     <Grid x:Name="ClipView" Grid.Row="1" Visibility="Collapsed">
                         <Grid.RowDefinitions>
@@ -241,7 +298,6 @@
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,0,6">
-                            <Button Style="{StaticResource PillButton}" Content="Pick color" Click="PickColor_Click"/>
                             <Button Style="{StaticResource PillButton}" Content="Clear" Click="ClearClipboard_Click"/>
                         </StackPanel>
                         <ListBox x:Name="ClipList" Grid.Row="1" Background="Transparent" BorderThickness="0"

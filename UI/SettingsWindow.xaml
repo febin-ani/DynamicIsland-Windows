@@ -33,9 +33,13 @@
 
         <TextBlock Text="Shortcuts" Style="{StaticResource Section}"/>
         <TextBlock Foreground="#C7C7CC" LineHeight="21" TextWrapping="Wrap">
-            Ctrl+Alt+C  pick a color from the screen<LineBreak/>
-            Ctrl+Alt+V  open clipboard history<LineBreak/>
-            Ctrl+Alt+I  show or hide the island<LineBreak/>
+            Ctrl+Alt+L  magnifier lens<LineBreak/>
+            Ctrl+Alt+Z  presentation zoom<LineBreak/>
+            Ctrl+Alt+Plus / Minus  zoom in / out (also Up / Down)<LineBreak/>
+            Ctrl+Alt+M  switch lens / fullscreen, Ctrl+Alt+0 or Esc  stop<LineBreak/>
+            Ctrl+Alt+X  pick a color from the screen<LineBreak/>
+            Ctrl+Alt+C  open clipboard history<LineBreak/>
+            Ctrl+Alt+S  settings, Ctrl+Alt+I  show or hide the island<LineBreak/>
             Scroll on the island to change volume, right-click it for settings.
         </TextBlock>
 

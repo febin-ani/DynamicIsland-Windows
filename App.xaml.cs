@@ -46,7 +46,9 @@ public partial class App : Application
         var menu = new Forms.ContextMenuStrip();
         var toggle = new Forms.ToolStripMenuItem("Hide island\tCtrl+Alt+I", null, (_, _) => _island?.ToggleVisibility());
         menu.Items.Add(toggle);
-        menu.Items.Add("Pick a color\tCtrl+Alt+C", null, (_, _) => _island?.PickColor());
+        menu.Items.Add("Magnifier lens\tCtrl+Alt+L", null, (_, _) => _island?.ToggleLens());
+        menu.Items.Add("Presentation zoom\tCtrl+Alt+Z", null, (_, _) => _island?.ToggleZoom());
+        menu.Items.Add("Pick a color\tCtrl+Alt+X", null, (_, _) => _island?.PickColor());
         menu.Items.Add("Settings…", null, (_, _) => OpenSettings());
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("Quit", null, (_, _) => Quit());

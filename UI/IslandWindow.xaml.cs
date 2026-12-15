@@ -27,12 +27,19 @@ public partial class IslandWindow : Window
     private static readonly Shape ToastShape = new(320, 40, 20);
     private static readonly Shape ExpandedShape = new(410, 214, 34);
 
-    private const int HotkeyColor = 1, HotkeyClipboard = 2, HotkeyToggle = 3;
+    // Same Ctrl+Alt shortcuts as the original Dynamic Island.
+    private enum Hotkey
+    {
+        Color = 1, Clipboard, Toggle, Settings, Lens, Zoom, Mode, Reset,
+        ZoomInPlus, ZoomInNumpad, ZoomInUp, ZoomOutMinus, ZoomOutNumpad, ZoomOutDown,
+        Escape, // registered only while a magnifier is on
+    }
 
     private readonly AppSettings _settings;
     private readonly MediaService _media = new();
     private readonly VolumeService _volume = new();
     private readonly BatteryService _battery = new();
+    private readonly MagnifierController _magnifier = new();
     private ClipboardWatcher? _clipboard;
     private HwndSource? _source;
 
@@ -64,7 +71,13 @@ public partial class IslandWindow : Window
 
         _expandDelay.Tick += (_, _) => { _expandDelay.Stop(); SetExpanded(true); };
         _collapseDelay.Tick += (_, _) => { _collapseDelay.Stop(); if (!Island.IsMouseOver) SetExpanded(false); };
-        _toastTimer.Tick += (_, _) => { _toastTimer.Stop(); _toastActive = false; Resolve(); };
+        _toastTimer.Tick += (_, _) =>
+        {
+            _toastTimer.Stop();
+            _toastActive = false;
+            if (_magnifier.IsActive) ShowMagnifierStatus();
+            Resolve();
+        };
         _progressTimer.Tick += (_, _) => UpdateProgress();
         _fullscreenTimer.Tick += (_, _) => CheckFullscreen();
 
@@ -87,6 +100,9 @@ public partial class IslandWindow : Window
         _battery.Low += s => Dispatcher.BeginInvoke(() => OnBatteryToast(s, "Battery low"));
         _volume.Start();
         _battery.Start();
+
+        _magnifier.Changed += OnMagnifierChanged;
+        _magnifier.HideHostForSnapshot = HideForSnapshot;
     }
 
     // ---------- window plumbing ----------
@@ -104,26 +120,45 @@ public partial class IslandWindow : Window
         _clipboard.History.CollectionChanged += OnClipHistoryChanged;
         ClipList.ItemsSource = _clipboard.History;
 
-        RegisterHotkey(HotkeyColor, 'C', "Ctrl+Alt+C");
-        RegisterHotkey(HotkeyClipboard, 'V', "Ctrl+Alt+V");
-        RegisterHotkey(HotkeyToggle, 'I', "Ctrl+Alt+I");
+        RegisterHotkey(Hotkey.Color, 'X');
+        RegisterHotkey(Hotkey.Clipboard, 'C');
+        RegisterHotkey(Hotkey.Toggle, 'I');
+        RegisterHotkey(Hotkey.Settings, 'S');
+        RegisterHotkey(Hotkey.Lens, 'L');
+        RegisterHotkey(Hotkey.Zoom, 'Z');
+        RegisterHotkey(Hotkey.Mode, 'M');
+        RegisterHotkey(Hotkey.Reset, '0');
+        RegisterHotkey(Hotkey.ZoomInPlus, 0xBB, repeat: true);    // = / +
+        RegisterHotkey(Hotkey.ZoomInNumpad, 0x6B, repeat: true);  // numpad +
+        RegisterHotkey(Hotkey.ZoomInUp, 0x26, repeat: true);      // Up
+        RegisterHotkey(Hotkey.ZoomOutMinus, 0xBD, repeat: true);  // -
+        RegisterHotkey(Hotkey.ZoomOutNumpad, 0x6D, repeat: true); // numpad -
+        RegisterHotkey(Hotkey.ZoomOutDown, 0x28, repeat: true);   // Down
     }
 
-    private void RegisterHotkey(int id, char key, string label)
+    private void RegisterHotkey(Hotkey id, uint vk, bool repeat = false, uint modifiers = Native.MOD_CONTROL | Native.MOD_ALT)
     {
-        if (!Native.RegisterHotKey(_source!.Handle, id, Native.MOD_CONTROL | Native.MOD_ALT | Native.MOD_NOREPEAT, key))
-            Log.Warn($"Hotkey {label} is taken by another app and won't work.");
+        if (!repeat) modifiers |= Native.MOD_NOREPEAT;
+        if (!Native.RegisterHotKey(_source!.Handle, (int)id, modifiers, vk))
+            Log.Warn($"Hotkey {id} is taken by another app and won't work.");
     }
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
         if (msg == Native.WM_HOTKEY)
         {
-            switch (wParam.ToInt32())
+            switch ((Hotkey)wParam.ToInt32())
             {
-                case HotkeyColor: PickColor(); break;
-                case HotkeyClipboard: ShowClipboardPanel(); break;
-                case HotkeyToggle: ToggleVisibility(); break;
+                case Hotkey.Color: PickColor(); break;
+                case Hotkey.Clipboard: ShowClipboardPanel(); break;
+                case Hotkey.Toggle: ToggleVisibility(); break;
+                case Hotkey.Settings: SettingsRequested?.Invoke(); break;
+                case Hotkey.Lens: _magnifier.Toggle(MagnifierMode.Lens); break;
+                case Hotkey.Zoom: _magnifier.Toggle(MagnifierMode.Fullscreen); break;
+                case Hotkey.Mode: _magnifier.SwitchMode(); break;
+                case Hotkey.Reset or Hotkey.Escape: _magnifier.Stop(); break;
+                case Hotkey.ZoomInPlus or Hotkey.ZoomInNumpad or Hotkey.ZoomInUp: _magnifier.ZoomIn(); break;
+                case Hotkey.ZoomOutMinus or Hotkey.ZoomOutNumpad or Hotkey.ZoomOutDown: _magnifier.ZoomOut(); break;
             }
             handled = true;
         }
@@ -142,8 +177,9 @@ public partial class IslandWindow : Window
     private void CheckFullscreen()
     {
         bool fullscreen = false;
-        // Our own eyedropper overlay is fullscreen too; it must not hide the island.
-        if (_settings.HideInFullscreen && !_pickingColor && Native.SHQueryUserNotificationState(out int state) == 0)
+        // Our own eyedropper, lens dimmer and zoom overlays cover the screen too; they must not hide the island.
+        bool ownOverlay = _pickingColor || _magnifier.IsActive;
+        if (_settings.HideInFullscreen && !ownOverlay && Native.SHQueryUserNotificationState(out int state) == 0)
             fullscreen = state is 2 or 3 or 4;
 
         if (fullscreen != _fullscreenHidden)
@@ -175,7 +211,7 @@ public partial class IslandWindow : Window
     private void Resolve()
     {
         Mode next = _expanded ? Mode.Expanded
-                  : _toastActive ? Mode.Toast
+                  : _toastActive || _magnifier.IsActive ? Mode.Toast
                   : _nowPlaying != null ? Mode.Compact
                   : Mode.Idle;
         if (next != _mode) ApplyMode(next);
@@ -317,13 +353,82 @@ public partial class IslandWindow : Window
 
     private void MediaTab_Click(object sender, RoutedEventArgs e) => SelectTab(clipboard: false);
     private void ClipTab_Click(object sender, RoutedEventArgs e) => SelectTab(clipboard: true);
+    private void ToolsTab_Click(object sender, RoutedEventArgs e) => SelectTab(clipboard: false, tools: true);
 
-    private void SelectTab(bool clipboard)
+    private void SelectTab(bool clipboard, bool tools = false)
     {
-        MediaTab.IsChecked = !clipboard;
+        MediaTab.IsChecked = !clipboard && !tools;
         ClipTab.IsChecked = clipboard;
-        MediaView.Visibility = clipboard ? Visibility.Collapsed : Visibility.Visible;
+        ToolsTab.IsChecked = tools;
+        MediaView.Visibility = MediaTab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         ClipView.Visibility = clipboard ? Visibility.Visible : Visibility.Collapsed;
+        ToolsView.Visibility = tools ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    // ---------- magnifier ----------
+
+    private void LensTool_Click(object sender, RoutedEventArgs e) => RunAfterCollapse(() => _magnifier.Start(MagnifierMode.Lens));
+    private void ZoomTool_Click(object sender, RoutedEventArgs e) => RunAfterCollapse(() => _magnifier.Start(MagnifierMode.Fullscreen));
+    private void ColorTool_Click(object sender, RoutedEventArgs e) => RunAfterCollapse(PickColor);
+
+    /// <summary>Collapses the island first so tools that snapshot the screen don't capture it expanded.</summary>
+    private void RunAfterCollapse(Action action)
+    {
+        SetExpanded(false);
+        var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+        t.Tick += (_, _) => { t.Stop(); action(); };
+        t.Start();
+    }
+
+    public void ToggleLens() => _magnifier.Toggle(MagnifierMode.Lens);
+    public void ToggleZoom() => _magnifier.Toggle(MagnifierMode.Fullscreen);
+
+    private bool _escapeRegistered;
+
+    private void OnMagnifierChanged()
+    {
+        // Esc ends the magnifier from anywhere, but is only taken from other apps while one is on.
+        if (_source != null && _magnifier.IsActive != _escapeRegistered)
+        {
+            _escapeRegistered = _magnifier.IsActive;
+            if (_escapeRegistered) RegisterHotkey(Hotkey.Escape, 0x1B, modifiers: 0);
+            else Native.UnregisterHotKey(_source.Handle, (int)Hotkey.Escape);
+        }
+
+        if (_magnifier.IsActive)
+        {
+            if (!_toastActive) ShowMagnifierStatus();
+            if (_userHidden) ToggleVisibility();
+            if (_source != null) Native.ReassertTopmost(_source.Handle); // stay above the overlays
+        }
+        else
+        {
+            CheckFullscreen();
+        }
+        Resolve();
+    }
+
+    private void ShowMagnifierStatus()
+    {
+        bool lens = _magnifier.Mode == MagnifierMode.Lens;
+        SetToastContent(lens ? "\uE71E" : "\uE740", lens ? "Magnifier lens" : "Presentation zoom",
+            $"{_magnifier.Percent}%", null, null);
+    }
+
+    private IDisposable HideForSnapshot()
+    {
+        bool wasVisible = IsVisible;
+        if (wasVisible)
+        {
+            Hide();
+            MagNative.DwmFlush(); // wait for a frame without the island before the screenshot
+        }
+        return new Restore(() => { if (wasVisible) ApplyVisibility(); });
+    }
+
+    private sealed class Restore(Action action) : IDisposable
+    {
+        public void Dispose() => action();
     }
 
     // ---------- toasts ----------
@@ -331,7 +436,15 @@ public partial class IslandWindow : Window
     private void ShowToast(string icon, string text, string value = "", double? meter = null, Color? swatch = null)
     {
         if (_expanded) return;
+        SetToastContent(icon, text, value, meter, swatch);
+        _toastActive = true;
+        _toastTimer.Stop();
+        _toastTimer.Start();
+        Resolve();
+    }
 
+    private void SetToastContent(string icon, string text, string value, double? meter, Color? swatch)
+    {
         ToastIcon.Text = icon;
         ToastIcon.Visibility = swatch == null ? Visibility.Visible : Visibility.Collapsed;
         ToastSwatch.Visibility = swatch == null ? Visibility.Collapsed : Visibility.Visible;
@@ -346,11 +459,6 @@ public partial class IslandWindow : Window
                 new DoubleAnimation(Math.Clamp(meter.Value, 0, 1), TimeSpan.FromMilliseconds(120)));
         }
         ToastValue.Text = value;
-
-        _toastActive = true;
-        _toastTimer.Stop();
-        _toastTimer.Start();
-        Resolve();
     }
 
     private void OnVolumeChanged(float level, bool muted)
@@ -392,15 +500,6 @@ public partial class IslandWindow : Window
     }
 
     private void ClearClipboard_Click(object sender, RoutedEventArgs e) => _clipboard?.Clear();
-
-    private void PickColor_Click(object sender, RoutedEventArgs e)
-    {
-        SetExpanded(false);
-        // Let the island collapse before the screen is frozen, so it isn't in the screenshot expanded.
-        var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
-        t.Tick += (_, _) => { t.Stop(); PickColor(); };
-        t.Start();
-    }
 
     public void PickColor()
     {
@@ -541,11 +640,10 @@ public partial class IslandWindow : Window
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;
         if (_animating) CompositionTarget.Rendering -= OnFrame;
         foreach (var t in new[] { _expandDelay, _collapseDelay, _toastTimer, _progressTimer, _fullscreenTimer }) t.Stop();
+        _magnifier.Dispose();
         if (_source != null)
         {
-            Native.UnregisterHotKey(_source.Handle, HotkeyColor);
-            Native.UnregisterHotKey(_source.Handle, HotkeyClipboard);
-            Native.UnregisterHotKey(_source.Handle, HotkeyToggle);
+            foreach (Hotkey id in Enum.GetValues<Hotkey>()) Native.UnregisterHotKey(_source.Handle, (int)id);
             _source.RemoveHook(WndProc);
         }
         _clipboard?.Dispose();

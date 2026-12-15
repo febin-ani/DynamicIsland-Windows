@@ -9,14 +9,27 @@ It sits at the top of your main screen as a black pill and changes shape with sp
 | **Idle** | A small pill. Hover or click it to open. |
 | **Now playing** | Album art, track title, and level bars tinted with the cover's color. Works with Spotify, browsers, Media Player, and any app that reports to Windows' media controls. |
 | **Toasts** | Volume level, charger plugged or unplugged, low battery, text copied, color picked. |
-| **Expanded** | Media card with artwork, a seekable progress bar and play / pause / next / previous. There's also a **Clipboard** tab with your last 20 copied texts (click one to copy it again) and a screen color picker. |
+| **Expanded** | Media card with artwork, a seekable progress bar and play / pause / next / previous. A **Clipboard** tab with your last 20 copied texts (click one to copy it again), and a **Tools** tab with the magnifiers and color picker. |
+| **Magnifier on** | Which magnifier is running and its zoom level. |
+
+## Magnifier
+
+- **Lens** (`Ctrl+Alt+L`): a live 560×360 loupe that follows the cursor while the rest of the screen dims to 45%. It is click-through, so you keep working underneath, and it is hidden from screen capture so it never magnifies itself.
+- **Presentation zoom** (`Ctrl+Alt+Z`): freezes the monitor under the cursor and zooms it; move the mouse to pan, scroll to zoom, Esc or right-click to exit. It's a snapshot because a live fullscreen zoom needs UIAccess (a signed app installed in Program Files) to route clicks correctly.
+- Zoom steps: 125% → 150% → 200% → 300% → 400% → 500%.
 
 ## Shortcuts
 
 | Keys | Action |
 |---|---|
-| `Ctrl+Alt+C` | Pick a color from anywhere on screen (copies the hex code) |
-| `Ctrl+Alt+V` | Open clipboard history |
+| `Ctrl+Alt+L` | Magnifier lens on / off |
+| `Ctrl+Alt+Z` | Presentation zoom on / off |
+| `Ctrl+Alt+Plus` / `Minus` (or `Up` / `Down`) | Zoom in / out |
+| `Ctrl+Alt+M` | Switch between lens and presentation zoom |
+| `Ctrl+Alt+0` or `Esc` | Stop magnifying |
+| `Ctrl+Alt+X` | Pick a color from anywhere on screen (copies the hex code) |
+| `Ctrl+Alt+C` | Open clipboard history |
+| `Ctrl+Alt+S` | Settings |
 | `Ctrl+Alt+I` | Show or hide the island |
 | Scroll on the island | Change volume |
 | Right-click the island | Settings |
@@ -59,6 +72,7 @@ App.xaml(.cs)            Startup, single instance, tray icon, crash logging
 UI/IslandWindow          The island: shapes, state machine, toasts, media card, clipboard tab
 UI/Spring.cs             Damped spring used for the morph animation
 UI/EyedropperOverlay.cs  Frozen-screen color picker with a magnifier loupe
+UI/Magnifier.cs          Live lens + dimmer, presentation zoom, zoom steps
 UI/SettingsWindow        Settings (each toggle saves immediately)
 Services/MediaService    Windows "now playing" session (GlobalSystemMediaTransportControls)
 Services/VolumeService   Master volume via Core Audio; follows default-device changes
