@@ -22,7 +22,6 @@ public partial class IslandWindow : Window
 
     private readonly record struct Shape(double W, double H, double R);
 
-    private static readonly Shape IdleShape = new(120, 32, 16);
     private static readonly Shape CompactShape = new(270, 36, 18);
     private static readonly Shape ToastShape = new(320, 40, 20);
     private static readonly Shape ExpandedShape = new(410, 214, 34);
@@ -43,7 +42,8 @@ public partial class IslandWindow : Window
     private ClipboardWatcher? _clipboard;
     private HwndSource? _source;
 
-    private readonly Spring _w = new(IdleShape.W), _h = new(IdleShape.H), _r = new(IdleShape.R);
+    private readonly Shape IdleShape;
+    private readonly Spring _w, _h, _r;
     private bool _animating;
     private TimeSpan _lastFrame;
 
@@ -67,7 +67,16 @@ public partial class IslandWindow : Window
     internal IslandWindow(AppSettings settings)
     {
         _settings = settings;
+        // Idle size comes from settings.json (IdleWidth / IdleHeight); fully rounded ends.
+        double iw = Math.Clamp(settings.IdleWidth, 60, 300), ih = Math.Clamp(settings.IdleHeight, 16, 60);
+        IdleShape = new Shape(iw, ih, ih / 2);
+        _w = new Spring(iw); _h = new Spring(ih); _r = new Spring(ih / 2);
         InitializeComponent();
+        Island.Width = iw;
+        Island.Height = ih;
+        Island.CornerRadius = new CornerRadius(ih / 2);
+        ContentClip.Rect = new Rect(0, 0, iw, ih);
+        ContentClip.RadiusX = ContentClip.RadiusY = ih / 2;
 
         _expandDelay.Tick += (_, _) => { _expandDelay.Stop(); SetExpanded(true); };
         _collapseDelay.Tick += (_, _) => { _collapseDelay.Stop(); if (!Island.IsMouseOver) SetExpanded(false); };
