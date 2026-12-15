@@ -25,7 +25,9 @@ internal sealed record MediaSnapshot(
     bool CanNext,
     bool CanPrevious,
     ImageSource? Artwork,
-    Color Accent)
+    Color Accent,
+    bool AudioOnly = false,   // found through the audio mixer: no controls, only "show the window"
+    IntPtr Window = default)
 {
     public TimeSpan LivePosition
     {
@@ -256,6 +258,8 @@ internal sealed class MediaService : IDisposable
     }
 
     /// <summary>Average of a downscaled copy, brightened so it reads on black.</summary>
+    internal static Color AccentOf(BitmapSource source) => AverageColor(source);
+
     private static Color AverageColor(BitmapSource source)
     {
         var small = new TransformedBitmap(source, new ScaleTransform(8.0 / source.PixelWidth, 8.0 / source.PixelHeight));

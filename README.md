@@ -36,7 +36,7 @@ It sits at the top of your main screen as a black pill and changes shape with sp
 
 The tray icon has the same actions, plus **Quit**.
 
-Apps only show up if they report to Windows' media controls (the same panel as the volume flyout). Most do; a few don't, for example VLC 3, some games, and sites that don't use the browser's media session.
+Apps that report to Windows' media controls get the full view: artwork, progress, seeking and play/pause/next. Anything else that plays sound for more than a second (a browser that doesn't report, VLC 3, a game, any player) is still caught through the Windows audio mixer: the island shows the app's icon and the title from its window (e.g. "Lo-fi beats" and "YouTube" from "Lo-fi beats - YouTube - Brave"), and the button brings that window to the front, since such apps can't be paused from outside. For a browser the title is only used when it names a media site, because the window title is whichever tab is in front.
 
 ## Privacy
 

@@ -36,6 +36,8 @@ public partial class IslandWindow : Window
 
     private readonly AppSettings _settings;
     private readonly MediaService _media = new();
+    private readonly AudioActivityService _audible = new();
+    private MediaSnapshot? _systemMedia;
     private readonly VolumeService _volume = new();
     private readonly BatteryService _battery = new();
     private readonly MagnifierController _magnifier = new();
@@ -97,12 +99,14 @@ public partial class IslandWindow : Window
             BuildBarsAnimation();
             _fullscreenTimer.Start();
             await _media.StartAsync();
+            _audible.Start();
         };
         Closed += (_, _) => Cleanup();
         DpiChanged += (_, _) => PositionOnPrimary();
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
 
-        _media.Changed += s => Dispatcher.BeginInvoke(() => OnMediaChanged(s));
+        _media.Changed += s => Dispatcher.BeginInvoke(() => { _systemMedia = s; ChooseMedia(); });
+        _audible.Changed += () => Dispatcher.BeginInvoke(ChooseMedia);
         _volume.VolumeChanged += (level, muted) => Dispatcher.BeginInvoke(() => OnVolumeChanged(level, muted));
         _battery.Plugged += s => Dispatcher.BeginInvoke(() => OnBatteryToast(s, "Charging"));
         _battery.Unplugged += s => Dispatcher.BeginInvoke(() => OnBatteryToast(s, "On battery"));
@@ -533,6 +537,27 @@ public partial class IslandWindow : Window
 
     // ---------- media ----------
 
+    /// <summary>
+    /// Playing media reported to Windows wins (it has artwork and controls). Otherwise, an app that is
+    /// audibly playing but doesn't report (some browsers, VLC 3, players) is shown from its window title.
+    /// A paused reported session comes last.
+    /// </summary>
+    private void ChooseMedia()
+    {
+        var sys = _systemMedia;
+        if (sys is { IsPlaying: true }) { OnMediaChanged(sys); return; }
+        var a = _audible.Current;
+        if (a != null)
+        {
+            OnMediaChanged(new MediaSnapshot(
+                a.Title, a.Site, a.AppName, IsPlaying: true, IsVideo: a.Site.Length > 0,
+                TimeSpan.Zero, TimeSpan.Zero, DateTimeOffset.Now, CanSeek: false, CanNext: false, CanPrevious: false,
+                a.Icon, a.Accent, AudioOnly: true, Window: a.Window));
+            return;
+        }
+        OnMediaChanged(sys);
+    }
+
     private void OnMediaChanged(MediaSnapshot? s)
     {
         bool trackChanged = s?.Title != _nowPlaying?.Title || s?.Artist != _nowPlaying?.Artist;
@@ -552,8 +577,9 @@ public partial class IslandWindow : Window
             NextButton.Opacity = s.CanNext ? 1 : 0.35;
             PreviousButton.Opacity = s.CanPrevious ? 1 : 0.35;
             ProgressTrack.Cursor = s.CanSeek ? Cursors.Hand : Cursors.Arrow;
-            PlayPauseButton.Content = s.IsPlaying ? "" : "";
-            PlayPauseButton.ToolTip = s.IsPlaying ? "Pause" : "Play";
+            PlayPauseButton.Content = s.AudioOnly ? "\uE8A7" : s.IsPlaying ? "\uE769" : "\uE768";
+            PlayPauseButton.ToolTip = s.AudioOnly ? $"Show {s.AppName}" : s.IsPlaying ? "Pause" : "Play";
+            NextButton.Visibility = PreviousButton.Visibility = s.AudioOnly ? Visibility.Hidden : Visibility.Visible;
             var accent = new SolidColorBrush(s.Accent);
             accent.Freeze();
             foreach (var bar in Bars.Children.OfType<Rectangle>()) bar.Fill = accent;
@@ -611,7 +637,24 @@ public partial class IslandWindow : Window
         e.Handled = true;
     }
 
-    private void PlayPause_Click(object sender, RoutedEventArgs e) => _ = _media.TogglePlayPause();
+    private void PlayPause_Click(object sender, RoutedEventArgs e)
+    {
+        if (_nowPlaying is { AudioOnly: true } s)
+        {
+            // Apps found through the audio mixer can't be controlled from outside; bring them up instead.
+            if (s.Window != IntPtr.Zero)
+            {
+                if (IsIconic(s.Window)) ShowWindow(s.Window, 9 /* SW_RESTORE */);
+                SetForegroundWindow(s.Window);
+            }
+            return;
+        }
+        _ = _media.TogglePlayPause();
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hwnd);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hwnd, int cmd);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hwnd);
     private void Next_Click(object sender, RoutedEventArgs e) => _ = _media.Next();
     private void Previous_Click(object sender, RoutedEventArgs e) => _ = _media.Previous();
 
@@ -680,6 +723,7 @@ public partial class IslandWindow : Window
         }
         _clipboard?.Dispose();
         _media.Dispose();
+        _audible.Dispose();
         _volume.Dispose();
         _battery.Dispose();
     }
