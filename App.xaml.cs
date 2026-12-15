@@ -17,14 +17,31 @@ public partial class App : Application
     private SettingsWindow? _settingsWindow;
     private AppSettings _settings = new();
 
+    // Signals between instances: "--quit" (used by the installer) and "a second copy was launched".
+    private const string QuitEventName = @"Local\DynamicIsland.Quit";
+    private const string ActivateEventName = @"Local\DynamicIsland.Activate";
+    private readonly System.Collections.Generic.List<RegisteredWaitHandle> _signalWaits = new();
+
     protected override void OnStartup(StartupEventArgs e)
     {
+        bool quit = Array.Exists(e.Args, a => a.Equals("--quit", StringComparison.OrdinalIgnoreCase));
+
         _singleInstance = new Mutex(true, @"Local\DynamicIsland.SingleInstance", out bool first);
-        if (!first)
+        if (!first || quit)
         {
+            // Hand off to the running copy: ask it to quit, or to show itself.
+            if (EventWaitHandle.TryOpenExisting(quit ? QuitEventName : ActivateEventName, out var signal))
+                using (signal) signal.Set();
             Shutdown();
             return;
         }
+
+        ListenFor(QuitEventName, Quit);
+        ListenFor(ActivateEventName, () =>
+        {
+            if (_island?.IsUserHidden == true) _island.ToggleVisibility();
+            OpenSettings();
+        });
 
         DispatcherUnhandledException += OnDispatcherException;
         AppDomain.CurrentDomain.UnhandledException += (_, a) => Log.Error("Fatal", (Exception)a.ExceptionObject);
@@ -39,6 +56,13 @@ public partial class App : Application
         _island.Show();
 
         CreateTray();
+    }
+
+    private void ListenFor(string name, Action action)
+    {
+        var signal = new EventWaitHandle(false, EventResetMode.AutoReset, name);
+        _signalWaits.Add(ThreadPool.RegisterWaitForSingleObject(signal,
+            (_, _) => Dispatcher.BeginInvoke(action), null, Timeout.Infinite, executeOnlyOnce: false));
     }
 
     private void CreateTray()
@@ -92,6 +116,7 @@ public partial class App : Application
             _tray.Visible = false; // otherwise a ghost icon lingers until hovered
             _tray.Dispose();
         }
+        foreach (var w in _signalWaits) w.Unregister(null);
         _singleInstance?.Dispose();
         base.OnExit(e);
     }

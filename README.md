@@ -44,6 +44,17 @@ The tray icon has the same actions, plus **Quit**.
 
 Settings are stored in `%APPDATA%\DynamicIsland\settings.json`. Errors are logged to `%LOCALAPPDATA%\DynamicIsland\log.txt`.
 
+## Install
+
+Download `DynamicIsland-Setup-<version>.exe` and run it. Setup:
+
+- installs for your user only (no admin prompt) into `%LOCALAPPDATA%\Programs\Dynamic Island`
+- adds a Start menu shortcut, and optionally a desktop shortcut and "start when I sign in"
+- downloads and installs the .NET 8 Desktop Runtime from Microsoft if it is missing (that step asks for admin approval, because the runtime is shared by the whole PC)
+- upgrades in place: run a newer setup over an older one, even while the app is running
+
+Uninstall from **Settings → Apps → Installed apps**. It asks whether to also remove your settings.
+
 ## Requirements
 
 - Windows 10 version 2004 (build 19041) or later, or Windows 11
@@ -65,6 +76,16 @@ dotnet publish -c Release -o publish
 
 Or run `build.bat`, which does the same.
 
+To build the installer (needs [Inno Setup 6.5+](https://jrsoftware.org/isinfo.php), e.g. `winget install JRSoftware.InnoSetup`):
+
+```powershell
+pwsh installer\build-installer.ps1
+```
+
+This writes `dist\DynamicIsland-Setup-<version>.exe`. The version comes from `<Version>` in `DynamicIsland.csproj`.
+
+`DynamicIsland.exe --quit` closes a running copy cleanly; the installer uses it before upgrading or uninstalling.
+
 ## Project layout
 
 ```
@@ -79,6 +100,7 @@ Services/VolumeService   Master volume via Core Audio; follows default-device ch
 Services/BatteryService  Charger and battery level events
 Services/ClipboardWatcher Clipboard listener and in-memory history
 Interop/                 Win32 and Core Audio declarations
+installer/               Inno Setup script and build-installer.ps1
 tools/make-icon.ps1      Regenerates Assets/island.ico
 ```
 

@@ -7,3 +7,4 @@ publish/
 *.suo
 Thumbs.db
 Desktop.ini
+dist/
