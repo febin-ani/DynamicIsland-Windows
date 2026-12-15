@@ -22,7 +22,7 @@
     <PublishSingleFile>true</PublishSingleFile>
     <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
 
-    <Version>3.0.0</Version>
+    <Version>3.1.0</Version>
     <Authors>Febin</Authors>
     <Product>Dynamic Island for Windows</Product>
     <Copyright>Copyright (c) 2026 Febin</Copyright>
