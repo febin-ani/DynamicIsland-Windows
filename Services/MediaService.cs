@@ -62,6 +62,8 @@ internal sealed class MediaService : IDisposable
     // can't publish a snapshot without the artwork that is still loading.
     private Task<(ImageSource? Art, Color Accent)> _artTask = Task.FromResult<(ImageSource?, Color)>((null, DefaultAccent));
     private int _refreshVersion;
+    private System.Threading.Timer? _health;
+    private int _reconnecting;
 
     public MediaSnapshot? Current { get; private set; }
     public event Action<MediaSnapshot?>? Changed;
@@ -70,21 +72,69 @@ internal sealed class MediaService : IDisposable
     {
         try
         {
-            _manager = await GsmtcManager.RequestAsync();
-            _manager.SessionsChanged += (_, _) => SyncSessions();
-            _manager.CurrentSessionChanged += (_, _) => SelectAndRefresh();
-            SyncSessions();
+            await ConnectAsync();
         }
         catch (Exception ex)
         {
             Log.Error("Media service failed to start", ex);
         }
+        // Events alone aren't enough: a session that died mid-call, or a manager whose connection to
+        // Windows broke, would leave the island blank until something else happened. Check every few seconds.
+        _health = new System.Threading.Timer(_ => HealthCheck(), null, TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(3));
+    }
+
+    private async Task ConnectAsync()
+    {
+        var old = _manager;
+        if (old != null)
+        {
+            try { old.SessionsChanged -= OnSessionsChanged; old.CurrentSessionChanged -= OnCurrentChanged; } catch { }
+        }
+        var manager = await GsmtcManager.RequestAsync();
+        manager.SessionsChanged += OnSessionsChanged;
+        manager.CurrentSessionChanged += OnCurrentChanged;
+        lock (_gate)
+        {
+            foreach (var w in _watched) Unsubscribe(w);
+            _watched.Clear();
+            _session = null;
+            _manager = manager;
+        }
+        SyncSessions();
+    }
+
+    private void OnSessionsChanged(GsmtcManager sender, SessionsChangedEventArgs args) => SyncSessions();
+    private void OnCurrentChanged(GsmtcManager sender, CurrentSessionChangedEventArgs args) => SelectAndRefresh();
+
+    private void HealthCheck()
+    {
+        try
+        {
+            if (_manager == null) { _ = ReconnectAsync(); return; }
+            _manager.GetSessions(); // throws if the connection to the media service broke
+            if (Current is not { IsPlaying: true }) SyncSessions(); // nothing (playing) shown: look again
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"Media sessions unreachable, reconnecting (0x{ex.HResult:X8})");
+            _ = ReconnectAsync();
+        }
+    }
+
+    private async Task ReconnectAsync()
+    {
+        if (System.Threading.Interlocked.Exchange(ref _reconnecting, 1) == 1) return;
+        try { await ConnectAsync(); }
+        catch (Exception ex) { Log.Warn("Media reconnect failed: " + ex.Message); }
+        finally { System.Threading.Interlocked.Exchange(ref _reconnecting, 0); }
     }
 
     /// <summary>Subscribe to every session Windows reports, and drop the ones that went away.</summary>
     private void SyncSessions()
     {
-        var current = _manager?.GetSessions().ToList() ?? new List<GsmtcSession>();
+        List<GsmtcSession> current;
+        try { current = _manager?.GetSessions().ToList() ?? new List<GsmtcSession>(); }
+        catch { return; } // HealthCheck reconnects
         lock (_gate)
         {
             foreach (var gone in _watched.Where(w => !current.Any(c => SameSession(c, w))).ToList())
@@ -174,16 +224,18 @@ internal sealed class MediaService : IDisposable
                 return;
             }
 
-            // Browsers often send the title first and the artwork a moment later, so whether a
-            // thumbnail exists is part of the key: its arrival triggers a reload.
-            string key = $"{session.SourceAppUserModelId}|{props.Title}|{props.Artist}|{props.AlbumTitle}|{props.Thumbnail != null}";
+            // Browsers often send the new title first and the new artwork a moment later, so the key is
+            // the image itself: a changed picture is reloaded even when the title stayed the same.
+            byte[]? thumbBytes = await ReadThumbnailAsync(props.Thumbnail);
+            if (version != System.Threading.Volatile.Read(ref _refreshVersion)) return;
+            string key = $"{session.SourceAppUserModelId}|{Hash(thumbBytes)}";
             Task<(ImageSource? Art, Color Accent)> artTask;
             lock (_gate)
             {
                 if (key != _artKey)
                 {
                     _artKey = key;
-                    _artTask = LoadArtworkAsync(props.Thumbnail);
+                    _artTask = Task.FromResult(DecodeArtwork(thumbBytes));
                 }
                 artTask = _artTask;
             }
@@ -220,39 +272,64 @@ internal sealed class MediaService : IDisposable
         {
             // Sessions vanish mid-call when an app or tab closes; pick again from what's left.
             Log.Warn($"Media refresh failed: {ex.GetType().Name} {ex.Message} (0x{ex.HResult:X8})");
-            if (version == System.Threading.Volatile.Read(ref _refreshVersion)) Publish(null);
+            if (version != System.Threading.Volatile.Read(ref _refreshVersion)) return;
+            bool dropped;
+            lock (_gate)
+            {
+                dropped = session != null && _watched.Remove(session);
+                if (dropped) Unsubscribe(session!);
+                if (ReferenceEquals(_session, session)) _session = null;
+            }
+            if (dropped) SelectAndRefresh(); // try the sessions that are left
+            else Publish(null);
         }
     }
 
     private void Publish(MediaSnapshot? snapshot)
     {
+        if (snapshot == null && Current == null) return; // nothing new to say
         Current = snapshot;
         Changed?.Invoke(snapshot);
     }
 
-    private static async Task<(ImageSource?, Color)> LoadArtworkAsync(Windows.Storage.Streams.IRandomAccessStreamReference? thumb)
+    private static async Task<byte[]?> ReadThumbnailAsync(Windows.Storage.Streams.IRandomAccessStreamReference? thumb)
     {
-        if (thumb == null) return (null, DefaultAccent);
+        if (thumb == null) return null;
         try
         {
             using var winStream = await thumb.OpenReadAsync();
             using var stream = winStream.AsStreamForRead();
             using var buffer = new MemoryStream();
             await stream.CopyToAsync(buffer);
-            buffer.Position = 0;
+            return buffer.Length > 0 ? buffer.ToArray() : null;
+        }
+        catch (Exception ex)
+        {
+            Log.Warn("Artwork read failed: " + ex.Message);
+            return null;
+        }
+    }
 
+    private static string Hash(byte[]? data) =>
+        data == null ? "none" : Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(data));
+
+    private static (ImageSource?, Color) DecodeArtwork(byte[]? data)
+    {
+        if (data == null) return (null, DefaultAccent);
+        try
+        {
             var image = new BitmapImage();
             image.BeginInit();
             image.CacheOption = BitmapCacheOption.OnLoad;
-            image.DecodePixelWidth = 160;
-            image.StreamSource = buffer;
+            image.DecodePixelWidth = 320; // sharp enough for the banner
+            image.StreamSource = new MemoryStream(data);
             image.EndInit();
             image.Freeze();
             return (image, AverageColor(image));
         }
         catch (Exception ex)
         {
-            Log.Warn("Artwork load failed: " + ex.Message);
+            Log.Warn("Artwork decode failed: " + ex.Message);
             return (null, DefaultAccent);
         }
     }
@@ -336,6 +413,7 @@ internal sealed class MediaService : IDisposable
 
     public void Dispose()
     {
+        _health?.Dispose();
         lock (_gate)
         {
             foreach (var w in _watched) Unsubscribe(w);
