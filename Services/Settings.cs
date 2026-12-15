@@ -12,8 +12,8 @@ internal sealed class AppSettings
     public bool ShowBatteryToasts { get; set; } = true;
     public bool ShowClipboardToasts { get; set; } = true;
     public bool HideInFullscreen { get; set; } = true;
-    public double IdleWidth { get; set; } = 120;
-    public double IdleHeight { get; set; } = 32;
+    public double IdleWidth { get; set; } = 100;
+    public double IdleHeight { get; set; } = 26;
 
     public static string Folder { get; } =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DynamicIsland");
