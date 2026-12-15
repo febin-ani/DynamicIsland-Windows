@@ -8,6 +8,8 @@ It sits at the top of your main screen as a black pill and changes shape with sp
 |---|---|
 | **Idle** | A small pill. Hover or click it to open. |
 | **Now playing** | Anything Windows knows is playing: music (Spotify, Apple Music, Media Player), YouTube and other video or audio sites in Chrome, Edge, Brave, Firefox and Opera, video players, podcasts. Shows the artwork (16:9 for videos), title, artist or channel, and level bars tinted with the artwork's color. If several apps have media, the one actually playing wins. |
+| **Banner** | When expanded, the cover or video thumbnail fills the island behind the controls, softly blurred. |
+| **Always on top** | On by default: the island stays above every app, fullscreen video included, and comes back on top whenever another window takes the front. Turn it off in Settings to have it hide during fullscreen apps again. |
 | **Toasts** | Volume level, charger plugged or unplugged, low battery, text copied, color picked. |
 | **Expanded** | Media card with artwork, a seekable progress bar and play / pause / next / previous. A **Clipboard** tab with your last 20 copied texts (click one to copy it again), and a **Tools** tab with the magnifiers and color picker. |
 | **Magnifier on** | Which magnifier is running and its zoom level. |

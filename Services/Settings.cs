@@ -12,6 +12,8 @@ internal sealed class AppSettings
     public bool ShowBatteryToasts { get; set; } = true;
     public bool ShowClipboardToasts { get; set; } = true;
     public bool HideInFullscreen { get; set; } = true;
+    /// <summary>Never hide for fullscreen apps, and come back on top whenever another window takes the front.</summary>
+    public bool AlwaysOnTop { get; set; } = true;
     public double IdleWidth { get; set; } = 100;
     public double IdleHeight { get; set; } = 26;
 

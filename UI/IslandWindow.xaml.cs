@@ -37,6 +37,14 @@ public partial class IslandWindow : Window
     private readonly AppSettings _settings;
     private readonly MediaService _media = new();
     private readonly AudioActivityService _audible = new();
+
+    private delegate void WinEventProc(IntPtr hook, uint evt, IntPtr hwnd, int idObject, int idChild, uint thread, uint time);
+    private const uint EVENT_SYSTEM_FOREGROUND = 0x0003, EVENT_SYSTEM_MINIMIZEEND = 0x0017, WINEVENT_OUTOFCONTEXT = 0;
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern IntPtr SetWinEventHook(uint min, uint max, IntPtr module, WinEventProc proc, uint pid, uint thread, uint flags);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool UnhookWinEvent(IntPtr hook);
+    private WinEventProc? _foregroundHook; // kept in a field so the GC doesn't collect the callback
+    private readonly System.Collections.Generic.List<IntPtr> _hooks = new();
     private MediaSnapshot? _systemMedia;
     private readonly VolumeService _volume = new();
     private readonly BatteryService _battery = new();
@@ -91,6 +99,18 @@ public partial class IslandWindow : Window
         };
         _progressTimer.Tick += (_, _) => UpdateProgress();
         _fullscreenTimer.Tick += (_, _) => CheckFullscreen();
+        // Tabs also switch when checked without a click (screen readers, UI Automation).
+        MediaTab.Checked += (_, _) => SelectTab(clipboard: false);
+        ClipTab.Checked += (_, _) => SelectTab(clipboard: true);
+        ToolsTab.Checked += (_, _) => SelectTab(clipboard: false, tools: true);
+        // Whenever another window comes to the front or is restored, put the island back above it at once
+        // instead of waiting for the next fullscreen check.
+        _foregroundHook = (_, _, _, _, _, _, _) =>
+        {
+            if (_settings.AlwaysOnTop && IsVisible && _source != null) Native.ReassertTopmost(_source.Handle);
+        };
+        _hooks.Add(SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, IntPtr.Zero, _foregroundHook, 0, 0, WINEVENT_OUTOFCONTEXT));
+        _hooks.Add(SetWinEventHook(EVENT_SYSTEM_MINIMIZEEND, EVENT_SYSTEM_MINIMIZEEND, IntPtr.Zero, _foregroundHook, 0, 0, WINEVENT_OUTOFCONTEXT));
 
         SourceInitialized += OnSourceInitialized;
         Loaded += async (_, _) =>
@@ -192,7 +212,7 @@ public partial class IslandWindow : Window
         bool fullscreen = false;
         // Our own eyedropper, lens dimmer and zoom overlays cover the screen too; they must not hide the island.
         bool ownOverlay = _pickingColor || _magnifier.IsActive;
-        if (_settings.HideInFullscreen && !ownOverlay && Native.SHQueryUserNotificationState(out int state) == 0)
+        if (_settings.HideInFullscreen && !_settings.AlwaysOnTop && !ownOverlay && Native.SHQueryUserNotificationState(out int state) == 0)
             fullscreen = state is 2 or 3 or 4;
 
         if (fullscreen != _fullscreenHidden)
@@ -246,6 +266,7 @@ public partial class IslandWindow : Window
         ShowPanel(CompactPanel, mode == Mode.Compact, shape);
         ShowPanel(ToastPanel, mode == Mode.Toast, shape);
         ShowPanel(ExpandedPanel, mode == Mode.Expanded, shape);
+        UpdateBanner(mode);
 
         UpdateBars();
         if (mode == Mode.Expanded) { UpdateBattery(); UpdateProgress(); _progressTimer.Start(); }
@@ -374,6 +395,7 @@ public partial class IslandWindow : Window
         ClipTab.IsChecked = clipboard;
         ToolsTab.IsChecked = tools;
         MediaView.Visibility = MediaTab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        UpdateBanner();
         ClipView.Visibility = clipboard ? Visibility.Visible : Visibility.Collapsed;
         ToolsView.Visibility = tools ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -597,6 +619,23 @@ public partial class IslandWindow : Window
         UpdateProgress();
         UpdateBars();
         Resolve();
+        UpdateBanner();
+    }
+
+    /// <summary>
+    /// The artwork fills the expanded Now Playing view as a soft, darkened banner. Not for app icons
+    /// (audio-mixer finds), which look wrong blown up.
+    /// </summary>
+    private void UpdateBanner(Mode? mode = null)
+    {
+        var s = _nowPlaying;
+        bool show = (mode ?? _mode) == Mode.Expanded && MediaTab.IsChecked == true
+                    && s is { AudioOnly: false, Artwork: not null };
+        if (show && !ReferenceEquals(BannerArt.Source, s!.Artwork)) BannerArt.Source = s.Artwork;
+        double target = show ? 1 : 0;
+        if (Banner.Tag is double current && current == target) return;
+        Banner.Tag = target;
+        Banner.BeginAnimation(OpacityProperty, new DoubleAnimation(target, TimeSpan.FromMilliseconds(show ? 320 : 120)));
     }
 
     /// <summary>Square covers stay square; wide video thumbnails get a 16:9 frame instead of a crop.</summary>
@@ -724,6 +763,7 @@ public partial class IslandWindow : Window
         _clipboard?.Dispose();
         _media.Dispose();
         _audible.Dispose();
+        foreach (var h in _hooks) if (h != IntPtr.Zero) UnhookWinEvent(h);
         _volume.Dispose();
         _battery.Dispose();
     }

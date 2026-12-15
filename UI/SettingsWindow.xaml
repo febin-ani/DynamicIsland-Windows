@@ -24,7 +24,8 @@
         <TextBlock Text="General" Style="{StaticResource Section}"/>
         <CheckBox x:Name="StartWithWindows" Content="Start with Windows"/>
         <CheckBox x:Name="ExpandOnHover" Content="Expand when the pointer rests on the island"/>
-        <CheckBox x:Name="HideInFullscreen" Content="Hide during fullscreen apps and games"/>
+        <CheckBox x:Name="AlwaysOnTop" Content="Stay on top of every app, even fullscreen video"/>
+        <CheckBox x:Name="HideInFullscreen" Content="Hide during fullscreen apps and games" Margin="22,0,0,0"/>
 
         <TextBlock Text="Notifications on the island" Style="{StaticResource Section}"/>
         <CheckBox x:Name="ShowVolume" Content="Volume changes"/>

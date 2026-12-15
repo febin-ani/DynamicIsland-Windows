@@ -17,12 +17,14 @@ public partial class SettingsWindow : Window
         StartWithWindows.IsChecked = Startup.IsEnabled;
         ExpandOnHover.IsChecked = settings.ExpandOnHover;
         HideInFullscreen.IsChecked = settings.HideInFullscreen;
+        AlwaysOnTop.IsChecked = settings.AlwaysOnTop;
+        HideInFullscreen.IsEnabled = !settings.AlwaysOnTop;
         ShowVolume.IsChecked = settings.ShowVolumeToasts;
         ShowBattery.IsChecked = settings.ShowBatteryToasts;
         ShowClipboard.IsChecked = settings.ShowClipboardToasts;
 
         // Every toggle applies and saves immediately; there is no OK button to forget.
-        foreach (var box in new[] { ExpandOnHover, HideInFullscreen, ShowVolume, ShowBattery, ShowClipboard })
+        foreach (var box in new[] { ExpandOnHover, AlwaysOnTop, HideInFullscreen, ShowVolume, ShowBattery, ShowClipboard })
             box.Click += (_, _) => SaveToggles();
         StartWithWindows.Click += (_, _) => ApplyStartup();
 
@@ -39,6 +41,8 @@ public partial class SettingsWindow : Window
     {
         _settings.ExpandOnHover = ExpandOnHover.IsChecked == true;
         _settings.HideInFullscreen = HideInFullscreen.IsChecked == true;
+        _settings.AlwaysOnTop = AlwaysOnTop.IsChecked == true;
+        HideInFullscreen.IsEnabled = !_settings.AlwaysOnTop; // staying on top means never hiding
         _settings.ShowVolumeToasts = ShowVolume.IsChecked == true;
         _settings.ShowBatteryToasts = ShowBattery.IsChecked == true;
         _settings.ShowClipboardToasts = ShowClipboard.IsChecked == true;
