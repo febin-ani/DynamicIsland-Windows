@@ -217,7 +217,7 @@ internal sealed class MediaService : IDisposable
         catch (Exception ex)
         {
             // Sessions vanish mid-call when an app or tab closes; pick again from what's left.
-            Log.Warn("Media refresh failed: " + ex.Message);
+            Log.Warn($"Media refresh failed: {ex.GetType().Name} {ex.Message} (0x{ex.HResult:X8})");
             if (version == System.Threading.Volatile.Read(ref _refreshVersion)) Publish(null);
         }
     }
@@ -275,29 +275,47 @@ internal sealed class MediaService : IDisposable
         return Color.FromRgb((byte)Math.Min(255, r * scale), (byte)Math.Min(255, g * scale), (byte)Math.Min(255, b * scale));
     }
 
-    private static string FriendlyAppName(string aumid)
+    /// <summary>
+    /// Turns the id Windows reports into a name. Examples: "Spotify.exe", "Brave.5YOGNLLNYWVJFMTNKFIGV6HPY4"
+    /// (Chromium browsers add an install hash), "308046B0AF4A39CB" (Firefox is only a hash),
+    /// "Microsoft.ZuneMusic_8wekyb3d8bbwe!Microsoft.ZuneMusic" (Store apps).
+    /// </summary>
+    internal static string FriendlyAppName(string aumid)
     {
-        if (string.IsNullOrEmpty(aumid)) return "";
-        string s = aumid;
+        if (string.IsNullOrWhiteSpace(aumid)) return "";
+        string s = aumid.Trim();
         int bang = s.LastIndexOf('!');
         if (bang >= 0) s = s[(bang + 1)..];
         if (s.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) s = s[..^4];
-        int dot = s.LastIndexOf('.');
-        if (dot >= 0 && dot < s.Length - 1) s = s[(dot + 1)..];
-        return s switch
+        int underscore = s.IndexOf('_');
+        if (underscore > 0) s = s[..underscore]; // Store package family suffix
+
+        // Last meaningful dot-separated part, skipping install hashes.
+        var parts = s.Split('.', StringSplitOptions.RemoveEmptyEntries);
+        string name = parts.Reverse().FirstOrDefault(p => !LooksLikeHash(p)) ?? "";
+
+        string known = (name.Length > 0 ? name : s).ToLowerInvariant() switch
         {
-            "ZuneMusic" => "Media Player",
-            "msedge" => "Edge",
-            "chrome" => "Chrome",
-            "firefox" => "Firefox",
+            "zunemusic" => "Media Player",
+            "zunevideo" => "Movies & TV",
+            "msedge" or "microsoftedge" => "Edge",
+            "chrome" or "googlechrome" => "Chrome",
+            "firefox" or "308046b0af4a39cb" => "Firefox",
             "brave" => "Brave",
-            "opera" => "Opera",
+            "opera" or "operastable" => "Opera",
             "vivaldi" => "Vivaldi",
             "vlc" => "VLC",
-            "ZuneVideo" => "Movies & TV",
-            _ => char.ToUpperInvariant(s[0]) + s[1..],
+            "spotify" => "Spotify",
+            _ => "",
         };
+        if (known.Length > 0) return known;
+        if (name.Length == 0) return "Browser"; // only a hash, e.g. an unknown browser build
+        return char.ToUpperInvariant(name[0]) + name[1..];
     }
+
+    private static bool LooksLikeHash(string part) =>
+        part.Length >= 12 && part.All(char.IsLetterOrDigit) && part.Any(char.IsDigit) &&
+        part.Count(char.IsUpper) + part.Count(char.IsDigit) == part.Length;
 
     public Task TogglePlayPause() => Try(s => s.TryTogglePlayPauseAsync().AsTask());
     public Task Next() => Try(s => s.TrySkipNextAsync().AsTask());
