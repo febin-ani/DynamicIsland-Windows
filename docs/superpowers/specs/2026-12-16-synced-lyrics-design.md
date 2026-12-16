@@ -39,7 +39,8 @@ like other notch apps do.
   "not found", are cached in memory for the app's lifetime.
 - Source: LRCLIB `GET https://lrclib.net/api/get?track_name=&artist_name=&album_name=&duration=`
   (duration in whole seconds). Response fields used: `syncedLyrics` (LRC text), `plainLyrics`,
-  `instrumental`. 404 → not found.
+  `instrumental`. On 404, one `GET /api/search?track_name=&artist_name=` and the first result within
+  3 s of the song's length (album names often differ, e.g. "Remastered"); otherwise not found.
 - States shown in the tab: loading, synced, plain, "No lyrics found" (404, or instrumental / empty),
   "Lyrics unavailable" (offline, timeout, server error).
 - A short timeout (about 8 s); a failed lookup is not retried for that song until the song changes again.
