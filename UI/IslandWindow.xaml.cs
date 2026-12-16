@@ -465,6 +465,8 @@ public partial class IslandWindow : Window
         MagZoomOutButton.IsEnabled = _magnifier.CanZoomOut;
     }
 
+    private void MagControls_MouseUp(object sender, MouseButtonEventArgs e) => e.Handled = true; // clicks in the strip never expand the island
+
     private void MagZoomOut_Click(object sender, RoutedEventArgs e) { e.Handled = true; _magnifier.ZoomOut(); }
     private void MagZoomIn_Click(object sender, RoutedEventArgs e) { e.Handled = true; _magnifier.ZoomIn(); }
     private void MagStop_Click(object sender, RoutedEventArgs e) { e.Handled = true; _magnifier.Stop(); }

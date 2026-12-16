@@ -202,7 +202,8 @@
                     <Grid Grid.Column="2" VerticalAlignment="Center">
                         <TextBlock x:Name="ToastValue" Foreground="{StaticResource Dim}" FontSize="12"
                                    FontWeight="SemiBold" VerticalAlignment="Center"/>
-                        <StackPanel x:Name="MagnifierControls" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
+                        <StackPanel x:Name="MagnifierControls" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed"
+                                    Background="Transparent" MouseLeftButtonUp="MagControls_MouseUp">
                             <Button x:Name="MagZoomOutButton" Style="{StaticResource IconButton}" Content="&#xE738;" ToolTip="Zoom out"
                                     Width="28" Height="28" FontSize="12" Click="MagZoomOut_Click"/>
                             <TextBlock x:Name="MagPercent" Foreground="White" FontSize="12.5" FontWeight="SemiBold" MinWidth="40"
