@@ -22,9 +22,10 @@ public partial class SettingsWindow : Window
         ShowVolume.IsChecked = settings.ShowVolumeToasts;
         ShowBattery.IsChecked = settings.ShowBatteryToasts;
         ShowClipboard.IsChecked = settings.ShowClipboardToasts;
+        ShowLyrics.IsChecked = settings.ShowLyrics;
 
         // Every toggle applies and saves immediately; there is no OK button to forget.
-        foreach (var box in new[] { ExpandOnHover, AlwaysOnTop, HideInFullscreen, ShowVolume, ShowBattery, ShowClipboard })
+        foreach (var box in new[] { ExpandOnHover, AlwaysOnTop, HideInFullscreen, ShowVolume, ShowBattery, ShowClipboard, ShowLyrics })
             box.Click += (_, _) => SaveToggles();
         StartWithWindows.Click += (_, _) => ApplyStartup();
 
@@ -46,6 +47,7 @@ public partial class SettingsWindow : Window
         _settings.ShowVolumeToasts = ShowVolume.IsChecked == true;
         _settings.ShowBatteryToasts = ShowBattery.IsChecked == true;
         _settings.ShowClipboardToasts = ShowClipboard.IsChecked == true;
+        _settings.ShowLyrics = ShowLyrics.IsChecked == true;
         _settings.Save();
     }
 

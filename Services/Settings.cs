@@ -14,8 +14,13 @@ internal sealed class AppSettings
     public bool HideInFullscreen { get; set; } = true;
     /// <summary>Never hide for fullscreen apps, and come back on top whenever another window takes the front.</summary>
     public bool AlwaysOnTop { get; set; } = true;
+    /// <summary>Opt-in: the only setting that lets the app go online (to look up lyrics on lrclib.net).</summary>
+    public bool ShowLyrics { get; set; } = false;
     public double IdleWidth { get; set; } = 100;
     public double IdleHeight { get; set; } = 26;
+
+    /// <summary>Raised after every save, so open windows can follow a change without a restart.</summary>
+    public event Action? Changed;
 
     public static string Folder { get; } =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DynamicIsland");
@@ -49,6 +54,7 @@ internal sealed class AppSettings
         {
             Log.Error("Could not save settings", ex);
         }
+        Changed?.Invoke();
     }
 }
 

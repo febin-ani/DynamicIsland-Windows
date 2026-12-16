@@ -32,6 +32,9 @@
         <CheckBox x:Name="ShowBattery" Content="Charger plugged in or out, low battery"/>
         <CheckBox x:Name="ShowClipboard" Content="Text copied"/>
 
+        <TextBlock Text="Lyrics" Style="{StaticResource Section}"/>
+        <CheckBox x:Name="ShowLyrics" Content="Show synced lyrics (looks up songs on lrclib.net)"/>
+
         <TextBlock Text="Shortcuts" Style="{StaticResource Section}"/>
         <TextBlock Foreground="#C7C7CC" LineHeight="21" TextWrapping="Wrap">
             Ctrl+Alt+L  magnifier lens<LineBreak/>

@@ -24,6 +24,7 @@
 
 - 🎵 **Now Playing for everything.** Spotify, YouTube in any browser, video players, podcasts. Apps that don't report to Windows' media controls are still caught from their sound.
 - 🖼️ **Artwork banner.** The album cover or video thumbnail fills the island when it opens.
+- 🎤 **Synced lyrics.** Turn them on in Settings and the playing song's lyrics follow along over its cover's colors.
 - 🔊 **Live toasts.** Volume, charger plugged in or out, low battery, copied text.
 - 📋 **Clipboard history.** Your last 20 copied texts, kept in memory only.
 - 🔍 **Magnifier.** A live lens and a presentation zoom, from the keyboard.
@@ -138,6 +139,7 @@ Right-click the island to open Settings. Every option saves the moment you chang
 - **Stay on top of every app, even fullscreen video** (on by default)
 - **Hide during fullscreen apps and games** (only when the option above is off)
 - **Toasts:** volume, battery, copied text
+- **Show synced lyrics** (off by default; looks songs up on lrclib.net)
 
 > [!NOTE]
 > Games running in *exclusive* fullscreen mode draw over every window, so nothing can appear above them. Borderless and windowed games are fine.
@@ -148,7 +150,7 @@ Right-click the island to open Settings. Every option saves the moment you chang
 
 - Clipboard history stays **in memory only** and is gone when the app closes.
 - Text that password managers mark as private is **never recorded**.
-- **Nothing is sent anywhere.** The app makes no network requests.
+- **Nothing is sent anywhere** unless you turn on synced lyrics in Settings. Then, for each song, its title, artist, album and length are looked up on [lrclib.net](https://lrclib.net); nothing about you is sent.
 
 | What | Where |
 |---|---|
