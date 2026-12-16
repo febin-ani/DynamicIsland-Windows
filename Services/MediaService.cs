@@ -27,7 +27,8 @@ internal sealed record MediaSnapshot(
     ImageSource? Artwork,
     Color Accent,
     bool AudioOnly = false,   // found through the audio mixer: no controls, only "show the window"
-    IntPtr Window = default)
+    IntPtr Window = default,
+    string Album = "")
 {
     public TimeSpan LivePosition
     {
@@ -266,7 +267,8 @@ internal sealed class MediaService : IDisposable
                 controls?.IsNextEnabled ?? true,
                 controls?.IsPreviousEnabled ?? true,
                 art,
-                accent));
+                accent,
+                Album: (props.AlbumTitle ?? "").Trim()));
         }
         catch (Exception ex)
         {
