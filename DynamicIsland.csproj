@@ -33,4 +33,12 @@
     <Resource Include="Assets\island.ico" />
   </ItemGroup>
 
+  <!-- The test project lives inside this folder; keep its files out of the app. -->
+  <ItemGroup>
+    <Compile Remove="tests/**" />
+    <None Remove="tests/**" />
+    <Page Remove="tests/**" />
+    <InternalsVisibleTo Include="DynamicIsland.Tests" />
+  </ItemGroup>
+
 </Project>
