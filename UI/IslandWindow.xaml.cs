@@ -96,7 +96,7 @@ public partial class IslandWindow : Window
         _collapseDelay.Tick += (_, _) =>
         {
             _collapseDelay.Stop();
-            if (!Island.IsMouseOver && !_fileDragOver && !_draggingOut) SetExpanded(false);
+            if (!PointerOnIsland() && !_fileDragOver && !_draggingOut) SetExpanded(false);
         };
         _toastTimer.Tick += (_, _) =>
         {
@@ -405,7 +405,11 @@ public partial class IslandWindow : Window
 
     private void MediaTab_Click(object sender, RoutedEventArgs e) => SelectTab(Tab.Media);
     private void ClipTab_Click(object sender, RoutedEventArgs e) => SelectTab(Tab.Clipboard);
-    private void ShelfTab_Click(object sender, RoutedEventArgs e) => SelectTab(Tab.Shelf);
+    private void ShelfTab_Click(object sender, RoutedEventArgs e)
+    {
+        _shelf.Prune(); // files moved or deleted since they were shelved (not done during drags: disk checks can stall)
+        SelectTab(Tab.Shelf);
+    }
     private void ToolsTab_Click(object sender, RoutedEventArgs e) => SelectTab(Tab.Tools);
 
     private void SelectTab(Tab tab)
@@ -419,7 +423,18 @@ public partial class IslandWindow : Window
         ClipView.Visibility = tab == Tab.Clipboard ? Visibility.Visible : Visibility.Collapsed;
         ShelfView.Visibility = tab == Tab.Shelf ? Visibility.Visible : Visibility.Collapsed;
         ToolsView.Visibility = tab == Tab.Tools ? Visibility.Visible : Visibility.Collapsed;
-        if (tab == Tab.Shelf) _shelf.Prune(); // files moved or deleted since they were shelved
+    }
+
+    /// <summary>
+    /// Whether the pointer is really over the island. IsMouseOver goes stale during drag and drop,
+    /// when OLE owns the mouse and WPF sees no moves, so read the cursor position instead.
+    /// </summary>
+    private bool PointerOnIsland()
+    {
+        if (!IsVisible) return false;
+        var c = System.Windows.Forms.Cursor.Position;
+        var p = Island.PointFromScreen(new Point(c.X, c.Y));
+        return p.X >= 0 && p.Y >= 0 && p.X <= Island.ActualWidth && p.Y <= Island.ActualHeight;
     }
 
     // ---------- file shelf ----------
@@ -429,16 +444,21 @@ public partial class IslandWindow : Window
     private ShelfItem? _pressedShelfItem;
     private Point _shelfPressPoint;
 
-    private bool AcceptsFiles(DragEventArgs e) => !_draggingOut && e.Data.GetDataPresent(DataFormats.FileDrop);
+    private bool AcceptsFiles(DragEventArgs e)
+    {
+        if (_draggingOut || _magnifier.IsActive) return false;
+        try { return e.Data.GetDataPresent(DataFormats.FileDrop); }
+        catch (Exception ex) { Log.Warn($"Drag data unreadable: {ex.GetType().Name}"); return false; }
+    }
 
     private void Island_DragEnter(object sender, DragEventArgs e)
     {
         e.Effects = AcceptsFiles(e) ? DragDropEffects.Copy : DragDropEffects.None;
         e.Handled = true;
-        if (e.Effects == DragDropEffects.None) return;
+        _collapseDelay.Stop();
+        if (e.Effects == DragDropEffects.None || _fileDragOver) return; // also raised on every move between children
         _fileDragOver = true;
         _expandDelay.Stop();
-        _collapseDelay.Stop();
         SetExpanded(true);
         SelectTab(Tab.Shelf); // after expanding, which may pick its own tab
     }
@@ -447,9 +467,8 @@ public partial class IslandWindow : Window
     {
         e.Effects = AcceptsFiles(e) ? DragDropEffects.Copy : DragDropEffects.None;
         e.Handled = true;
-        if (e.Effects == DragDropEffects.None) return;
-        _fileDragOver = true;
-        _collapseDelay.Stop();
+        _collapseDelay.Stop(); // still over the island, whatever is being dragged
+        if (e.Effects != DragDropEffects.None) _fileDragOver = true;
     }
 
     private void Island_DragLeave(object sender, DragEventArgs e)
@@ -465,10 +484,17 @@ public partial class IslandWindow : Window
     {
         e.Handled = true;
         _fileDragOver = false;
-        if (AcceptsFiles(e) && e.Data.GetData(DataFormats.FileDrop) is string[] paths)
+        try
         {
-            _shelf.Add(paths);
-            SelectTab(Tab.Shelf);
+            if (AcceptsFiles(e) && e.Data.GetData(DataFormats.FileDrop) is string[] paths)
+            {
+                _shelf.Add(paths);
+                SelectTab(Tab.Shelf);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"Shelf drop failed: {ex.GetType().Name}");
         }
         // Leave the shelf open a moment so the drop is visible, unless the pointer stays on it.
         _collapseDelay.Interval = TimeSpan.FromSeconds(1.5);
@@ -514,8 +540,9 @@ public partial class IslandWindow : Window
         {
             _draggingOut = false;
         }
+        // The tick checks where the pointer really is, so this is safe if it came back onto the island.
         _collapseDelay.Interval = TimeSpan.FromMilliseconds(380);
-        if (!Island.IsMouseOver) _collapseDelay.Start();
+        _collapseDelay.Start();
     }
 
     private static bool IsInsideButton(DependencyObject? d)

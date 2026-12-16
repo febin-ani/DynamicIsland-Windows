@@ -355,7 +355,7 @@
                                                         Cursor="Hand" ToolTip="{Binding Path}">
                                                     <Grid>
                                                         <StackPanel VerticalAlignment="Center">
-                                                            <Image Source="{Binding Icon}" Width="32" Height="32"/>
+                                                            <Image Source="{Binding Icon}" Width="{Binding IconSize}" Height="{Binding IconSize}" Stretch="Uniform"/>
                                                             <TextBlock Text="{Binding Name}" Foreground="White" FontSize="10.5" Margin="4,4,4,0"
                                                                        TextTrimming="CharacterEllipsis" HorizontalAlignment="Center"/>
                                                         </StackPanel>
