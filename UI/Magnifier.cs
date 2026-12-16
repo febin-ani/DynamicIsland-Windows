@@ -130,6 +130,12 @@ internal static class MagNative
     public const uint WDA_EXCLUDEFROMCAPTURE = 0x11;
 
     [DllImport("user32.dll")]
+    public static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+
+    [DllImport("user32.dll")]
     public static extern bool SetLayeredWindowAttributes(IntPtr hwnd, uint key, byte alpha, uint flags);
 
     [DllImport("user32.dll")]
@@ -470,7 +476,13 @@ internal sealed class ZoomOverlay : Form
     {
         base.OnDeactivate(e);
         // Switching away (Alt+Tab, Win key) ends the zoom rather than leaving a frozen screen behind.
-        BeginInvoke(new Action(_owner.Stop));
+        // Focus moving to our own island (its zoom buttons) is not switching away: take focus back instead.
+        BeginInvoke(new Action(() =>
+        {
+            MagNative.GetWindowThreadProcessId(MagNative.GetForegroundWindow(), out uint pid);
+            if (pid == (uint)Environment.ProcessId) Activate();
+            else _owner.Stop();
+        }));
     }
 
     protected override void Dispose(bool disposing)
