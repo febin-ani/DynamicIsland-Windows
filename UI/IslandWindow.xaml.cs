@@ -19,6 +19,7 @@ namespace DynamicIsland.UI;
 public partial class IslandWindow : Window
 {
     private enum Mode { Idle, Compact, Toast, Magnifier, Expanded }
+    private enum Tab { Media, Clipboard, Shelf, Tools }
 
     private readonly record struct Shape(double W, double H, double R);
 
@@ -51,6 +52,7 @@ public partial class IslandWindow : Window
     private readonly BatteryService _battery = new();
     private readonly MagnifierController _magnifier = new();
     private ClipboardWatcher? _clipboard;
+    private readonly FileShelf _shelf = new();
     private HwndSource? _source;
 
     private readonly Shape IdleShape;
@@ -91,7 +93,11 @@ public partial class IslandWindow : Window
         ContentClip.RadiusX = ContentClip.RadiusY = ih / 2;
 
         _expandDelay.Tick += (_, _) => { _expandDelay.Stop(); SetExpanded(true); };
-        _collapseDelay.Tick += (_, _) => { _collapseDelay.Stop(); if (!Island.IsMouseOver) SetExpanded(false); };
+        _collapseDelay.Tick += (_, _) =>
+        {
+            _collapseDelay.Stop();
+            if (!Island.IsMouseOver && !_fileDragOver && !_draggingOut) SetExpanded(false);
+        };
         _toastTimer.Tick += (_, _) =>
         {
             _toastTimer.Stop();
@@ -102,9 +108,13 @@ public partial class IslandWindow : Window
         _progressTimer.Tick += (_, _) => UpdateProgress();
         _fullscreenTimer.Tick += (_, _) => CheckFullscreen();
         // Tabs also switch when checked without a click (screen readers, UI Automation).
-        MediaTab.Checked += (_, _) => SelectTab(clipboard: false);
-        ClipTab.Checked += (_, _) => SelectTab(clipboard: true);
-        ToolsTab.Checked += (_, _) => SelectTab(clipboard: false, tools: true);
+        MediaTab.Checked += (_, _) => SelectTab(Tab.Media);
+        ClipTab.Checked += (_, _) => SelectTab(Tab.Clipboard);
+        ShelfTab.Checked += (_, _) => SelectTab(Tab.Shelf);
+        ToolsTab.Checked += (_, _) => SelectTab(Tab.Tools);
+        ShelfList.ItemsSource = _shelf.Items;
+        _shelf.Items.CollectionChanged += (_, _) => UpdateShelfEmpty();
+        UpdateShelfEmpty();
         // Whenever another window comes to the front or is restored, put the island back above it at once
         // instead of waiting for the next fullscreen check.
         _foregroundHook = (_, _, _, _, _, _, _) =>
@@ -364,8 +374,8 @@ public partial class IslandWindow : Window
 
     private void Island_MouseWheel(object sender, MouseWheelEventArgs e)
     {
-        // Let the clipboard list scroll; everywhere else the wheel is a volume knob.
-        if (_expanded && ClipView.Visibility == Visibility.Visible) return;
+        // Let the clipboard and shelf lists scroll; everywhere else the wheel is a volume knob.
+        if (_expanded && (ClipView.Visibility == Visibility.Visible || ShelfView.Visibility == Visibility.Visible)) return;
         _volume.Nudge(e.Delta > 0 ? 0.04f : -0.04f);
         e.Handled = true;
     }
@@ -378,7 +388,7 @@ public partial class IslandWindow : Window
         {
             _toastTimer.Stop();
             _toastActive = false;
-            if (_nowPlaying == null && _clipboard?.History.Count > 0) SelectTab(clipboard: true);
+            if (_nowPlaying == null && _clipboard?.History.Count > 0) SelectTab(Tab.Clipboard);
         }
         Resolve();
     }
@@ -386,26 +396,148 @@ public partial class IslandWindow : Window
     private void ShowClipboardPanel()
     {
         if (_userHidden) ToggleVisibility();
-        SelectTab(clipboard: true);
+        SelectTab(Tab.Clipboard);
         SetExpanded(true);
         // Opened from the keyboard: close on its own unless the pointer comes over.
         _collapseDelay.Interval = TimeSpan.FromSeconds(6);
         if (!Island.IsMouseOver) _collapseDelay.Start();
     }
 
-    private void MediaTab_Click(object sender, RoutedEventArgs e) => SelectTab(clipboard: false);
-    private void ClipTab_Click(object sender, RoutedEventArgs e) => SelectTab(clipboard: true);
-    private void ToolsTab_Click(object sender, RoutedEventArgs e) => SelectTab(clipboard: false, tools: true);
+    private void MediaTab_Click(object sender, RoutedEventArgs e) => SelectTab(Tab.Media);
+    private void ClipTab_Click(object sender, RoutedEventArgs e) => SelectTab(Tab.Clipboard);
+    private void ShelfTab_Click(object sender, RoutedEventArgs e) => SelectTab(Tab.Shelf);
+    private void ToolsTab_Click(object sender, RoutedEventArgs e) => SelectTab(Tab.Tools);
 
-    private void SelectTab(bool clipboard, bool tools = false)
+    private void SelectTab(Tab tab)
     {
-        MediaTab.IsChecked = !clipboard && !tools;
-        ClipTab.IsChecked = clipboard;
-        ToolsTab.IsChecked = tools;
-        MediaView.Visibility = MediaTab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        MediaTab.IsChecked = tab == Tab.Media;
+        ClipTab.IsChecked = tab == Tab.Clipboard;
+        ShelfTab.IsChecked = tab == Tab.Shelf;
+        ToolsTab.IsChecked = tab == Tab.Tools;
+        MediaView.Visibility = tab == Tab.Media ? Visibility.Visible : Visibility.Collapsed;
         UpdateBanner();
-        ClipView.Visibility = clipboard ? Visibility.Visible : Visibility.Collapsed;
-        ToolsView.Visibility = tools ? Visibility.Visible : Visibility.Collapsed;
+        ClipView.Visibility = tab == Tab.Clipboard ? Visibility.Visible : Visibility.Collapsed;
+        ShelfView.Visibility = tab == Tab.Shelf ? Visibility.Visible : Visibility.Collapsed;
+        ToolsView.Visibility = tab == Tab.Tools ? Visibility.Visible : Visibility.Collapsed;
+        if (tab == Tab.Shelf) _shelf.Prune(); // files moved or deleted since they were shelved
+    }
+
+    // ---------- file shelf ----------
+
+    private bool _fileDragOver;   // files from another app are being dragged over the island
+    private bool _draggingOut;    // a shelf item is being dragged out of the island
+    private ShelfItem? _pressedShelfItem;
+    private Point _shelfPressPoint;
+
+    private bool AcceptsFiles(DragEventArgs e) => !_draggingOut && e.Data.GetDataPresent(DataFormats.FileDrop);
+
+    private void Island_DragEnter(object sender, DragEventArgs e)
+    {
+        e.Effects = AcceptsFiles(e) ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
+        if (e.Effects == DragDropEffects.None) return;
+        _fileDragOver = true;
+        _expandDelay.Stop();
+        _collapseDelay.Stop();
+        SetExpanded(true);
+        SelectTab(Tab.Shelf); // after expanding, which may pick its own tab
+    }
+
+    private void Island_DragOver(object sender, DragEventArgs e)
+    {
+        e.Effects = AcceptsFiles(e) ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
+        if (e.Effects == DragDropEffects.None) return;
+        _fileDragOver = true;
+        _collapseDelay.Stop();
+    }
+
+    private void Island_DragLeave(object sender, DragEventArgs e)
+    {
+        // Also raised when the drag moves between the island's own children; DragOver clears this again
+        // if the pointer is still on the island, so only a real exit lets the delay collapse it.
+        _fileDragOver = false;
+        _collapseDelay.Interval = TimeSpan.FromMilliseconds(380);
+        if (_expanded) _collapseDelay.Start();
+    }
+
+    private void Island_Drop(object sender, DragEventArgs e)
+    {
+        e.Handled = true;
+        _fileDragOver = false;
+        if (AcceptsFiles(e) && e.Data.GetData(DataFormats.FileDrop) is string[] paths)
+        {
+            _shelf.Add(paths);
+            SelectTab(Tab.Shelf);
+        }
+        // Leave the shelf open a moment so the drop is visible, unless the pointer stays on it.
+        _collapseDelay.Interval = TimeSpan.FromSeconds(1.5);
+        _collapseDelay.Start();
+    }
+
+    private void ShelfItem_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        _pressedShelfItem = null;
+        if (IsInsideButton(e.OriginalSource as DependencyObject)) return; // the remove button
+        _pressedShelfItem = (sender as FrameworkElement)?.DataContext as ShelfItem;
+        _shelfPressPoint = e.GetPosition(this);
+    }
+
+    private void ShelfItem_MouseMove(object sender, MouseEventArgs e)
+    {
+        if (_pressedShelfItem == null) return;
+        if (e.LeftButton != MouseButtonState.Pressed) { _pressedShelfItem = null; return; }
+        var delta = e.GetPosition(this) - _shelfPressPoint;
+        if (Math.Abs(delta.X) < SystemParameters.MinimumHorizontalDragDistance
+            && Math.Abs(delta.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+
+        var item = _pressedShelfItem;
+        _pressedShelfItem = null;
+        if (!System.IO.File.Exists(item.Path) && !System.IO.Directory.Exists(item.Path))
+        {
+            _shelf.Remove(item);
+            return;
+        }
+
+        _draggingOut = true;
+        try
+        {
+            // Copy only: the receiving app gets the file, the original stays where it is.
+            var data = new DataObject(DataFormats.FileDrop, new[] { item.Path });
+            DragDrop.DoDragDrop((DependencyObject)sender, data, DragDropEffects.Copy);
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"Shelf drag failed: {ex.GetType().Name}");
+        }
+        finally
+        {
+            _draggingOut = false;
+        }
+        _collapseDelay.Interval = TimeSpan.FromMilliseconds(380);
+        if (!Island.IsMouseOver) _collapseDelay.Start();
+    }
+
+    private static bool IsInsideButton(DependencyObject? d)
+    {
+        for (; d != null; d = d is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(d) : null)
+            if (d is Button) return true;
+        return false;
+    }
+
+    private void ShelfRemove_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if ((sender as FrameworkElement)?.DataContext is ShelfItem item) _shelf.Remove(item);
+    }
+
+    private void ClearShelf_Click(object sender, RoutedEventArgs e) => _shelf.Clear();
+
+    private void UpdateShelfEmpty()
+    {
+        bool empty = _shelf.Items.Count == 0;
+        ShelfEmpty.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
+        ShelfHint.Visibility = ShelfClear.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
     }
 
     // ---------- magnifier ----------

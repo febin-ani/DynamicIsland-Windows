@@ -126,7 +126,9 @@
                 Width="120" Height="32" CornerRadius="16" Background="Black"
                 MouseEnter="Island_MouseEnter" MouseLeave="Island_MouseLeave"
                 MouseLeftButtonUp="Island_MouseLeftButtonUp" MouseWheel="Island_MouseWheel"
-                MouseRightButtonUp="Island_MouseRightButtonUp">
+                MouseRightButtonUp="Island_MouseRightButtonUp"
+                AllowDrop="True" DragEnter="Island_DragEnter" DragOver="Island_DragOver"
+                DragLeave="Island_DragLeave" Drop="Island_Drop">
             <Border.Effect>
                 <DropShadowEffect BlurRadius="20" ShadowDepth="3" Direction="270" Opacity="0.45" Color="Black"/>
             </Border.Effect>
@@ -227,6 +229,7 @@
                         <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
                             <ToggleButton x:Name="MediaTab" Content="Now Playing" Style="{StaticResource TabButton}" IsChecked="True" Click="MediaTab_Click"/>
                             <ToggleButton x:Name="ClipTab" Content="Clipboard" Style="{StaticResource TabButton}" Click="ClipTab_Click"/>
+                            <ToggleButton x:Name="ShelfTab" Content="Shelf" Style="{StaticResource TabButton}" Click="ShelfTab_Click"/>
                             <ToggleButton x:Name="ToolsTab" Content="Tools" Style="{StaticResource TabButton}" Click="ToolsTab_Click"/>
                         </StackPanel>
                         <StackPanel x:Name="BatteryBadge" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
@@ -322,6 +325,66 @@
                         </UniformGrid>
                         <TextBlock Grid.Row="1" Margin="0,8,0,0" HorizontalAlignment="Center" FontSize="10.5" Foreground="{StaticResource Dim}"
                                    Text="Ctrl+Alt+Plus / Minus to zoom  ·  Ctrl+Alt+M switch mode  ·  Esc to exit"/>
+                    </Grid>
+
+                    <!-- Shelf view: files dropped on the island, dragged out into other apps -->
+                    <Grid x:Name="ShelfView" Grid.Row="1" Visibility="Collapsed">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <DockPanel Margin="0,0,0,6">
+                            <Button x:Name="ShelfClear" DockPanel.Dock="Right" Style="{StaticResource PillButton}" Content="Clear" Click="ClearShelf_Click"/>
+                            <TextBlock x:Name="ShelfHint" Text="Drag a file out to use it" Foreground="{StaticResource Dim}" FontSize="11"
+                                       VerticalAlignment="Center"/>
+                        </DockPanel>
+                        <ListBox x:Name="ShelfList" Grid.Row="1" Background="Transparent" BorderThickness="0" Focusable="False"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                            <ListBox.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel/>
+                                </ItemsPanelTemplate>
+                            </ListBox.ItemsPanel>
+                            <ListBox.ItemContainerStyle>
+                                <Style TargetType="ListBoxItem">
+                                    <Setter Property="Focusable" Value="False"/>
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ListBoxItem">
+                                                <Border x:Name="Bg" CornerRadius="10" Width="70" Height="66" Margin="1" Background="Transparent"
+                                                        Cursor="Hand" ToolTip="{Binding Path}">
+                                                    <Grid>
+                                                        <StackPanel VerticalAlignment="Center">
+                                                            <Image Source="{Binding Icon}" Width="32" Height="32"/>
+                                                            <TextBlock Text="{Binding Name}" Foreground="White" FontSize="10.5" Margin="4,4,4,0"
+                                                                       TextTrimming="CharacterEllipsis" HorizontalAlignment="Center"/>
+                                                        </StackPanel>
+                                                        <Button x:Name="RemoveButton" Style="{StaticResource IconButton}" Content="&#xE711;"
+                                                                Width="18" Height="18" FontSize="8" ToolTip="Remove from shelf"
+                                                                HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,2,2,0"
+                                                                Visibility="Hidden" Click="ShelfRemove_Click"/>
+                                                    </Grid>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="Bg" Property="Background" Value="#2C2C2E"/>
+                                                        <Setter TargetName="RemoveButton" Property="Visibility" Value="Visible"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                    <EventSetter Event="PreviewMouseLeftButtonDown" Handler="ShelfItem_MouseDown"/>
+                                    <EventSetter Event="PreviewMouseMove" Handler="ShelfItem_MouseMove"/>
+                                </Style>
+                            </ListBox.ItemContainerStyle>
+                        </ListBox>
+                        <StackPanel x:Name="ShelfEmpty" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
+                            <TextBlock Text="&#xE8B7;" FontFamily="{StaticResource Icons}" FontSize="24" Foreground="{StaticResource Dim}"
+                                       HorizontalAlignment="Center"/>
+                            <TextBlock Text="Drop files here to keep them handy" Foreground="{StaticResource Dim}" FontSize="12.5"
+                                       Margin="0,8,0,0" HorizontalAlignment="Center"/>
+                        </StackPanel>
                     </Grid>
 
                     <!-- Clipboard view -->
