@@ -73,6 +73,9 @@ internal sealed class MagnifierController : IDisposable
         Changed?.Invoke();
     }
 
+    public bool CanZoomIn => Percent < Steps[^1];
+    public bool CanZoomOut => Percent > Steps[0];
+
     public void ZoomIn()
     {
         if (!IsActive) { Start(Mode); return; }

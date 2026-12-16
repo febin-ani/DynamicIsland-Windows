@@ -18,12 +18,13 @@ namespace DynamicIsland.UI;
 
 public partial class IslandWindow : Window
 {
-    private enum Mode { Idle, Compact, Toast, Expanded }
+    private enum Mode { Idle, Compact, Toast, Magnifier, Expanded }
 
     private readonly record struct Shape(double W, double H, double R);
 
     private readonly Shape CompactShape; // same height as idle: resting, the notch never grows taller
     private static readonly Shape ToastShape = new(320, 40, 20);
+    private static readonly Shape MagnifierShape = new(380, 40, 20);
     private static readonly Shape ExpandedShape = new(410, 214, 34);
 
     // Same Ctrl+Alt shortcuts as the original Dynamic Island.
@@ -245,7 +246,8 @@ public partial class IslandWindow : Window
     private void Resolve()
     {
         Mode next = _expanded ? Mode.Expanded
-                  : _toastActive || _magnifier.IsActive ? Mode.Toast
+                  : _toastActive ? Mode.Toast
+                  : _magnifier.IsActive ? Mode.Magnifier
                   : _nowPlaying != null ? Mode.Compact
                   : Mode.Idle;
         if (next != _mode) ApplyMode(next);
@@ -258,6 +260,7 @@ public partial class IslandWindow : Window
         {
             Mode.Compact => CompactShape,
             Mode.Toast => ToastShape,
+            Mode.Magnifier => MagnifierShape,
             Mode.Expanded => ExpandedShape,
             _ => IdleShape,
         };
@@ -265,7 +268,9 @@ public partial class IslandWindow : Window
         StartAnimation();
 
         ShowPanel(CompactPanel, mode == Mode.Compact, shape);
-        ShowPanel(ToastPanel, mode == Mode.Toast, shape);
+        ShowPanel(ToastPanel, mode is Mode.Toast or Mode.Magnifier, shape);
+        MagnifierControls.Visibility = mode == Mode.Magnifier ? Visibility.Visible : Visibility.Collapsed;
+        ToastValue.Visibility = mode == Mode.Magnifier ? Visibility.Collapsed : Visibility.Visible;
         ShowPanel(ExpandedPanel, mode == Mode.Expanded, shape);
         UpdateBanner(mode);
 
@@ -331,7 +336,7 @@ public partial class IslandWindow : Window
     {
         _collapseDelay.Stop();
         _collapseDelay.Interval = TimeSpan.FromMilliseconds(380);
-        if (_settings.ExpandOnHover && !_expanded) _expandDelay.Start();
+        if (_settings.ExpandOnHover && !_expanded && !_magnifier.IsActive) _expandDelay.Start();
     }
 
     private void Island_MouseLeave(object sender, MouseEventArgs e)
@@ -434,6 +439,7 @@ public partial class IslandWindow : Window
         if (_magnifier.IsActive)
         {
             if (!_toastActive) ShowMagnifierStatus();
+            UpdateMagnifierControls();
             if (_userHidden) ToggleVisibility();
             if (_source != null) Native.ReassertTopmost(_source.Handle); // stay above the overlays
         }
@@ -448,8 +454,20 @@ public partial class IslandWindow : Window
     {
         bool lens = _magnifier.Mode == MagnifierMode.Lens;
         SetToastContent(lens ? "\uE71E" : "\uE740", lens ? "Magnifier lens" : "Presentation zoom",
-            $"{_magnifier.Percent}%", null, null);
+            "", null, null);
+        UpdateMagnifierControls();
     }
+
+    private void UpdateMagnifierControls()
+    {
+        MagPercent.Text = $"{_magnifier.Percent}%";
+        MagZoomInButton.IsEnabled = _magnifier.CanZoomIn;
+        MagZoomOutButton.IsEnabled = _magnifier.CanZoomOut;
+    }
+
+    private void MagZoomOut_Click(object sender, RoutedEventArgs e) { e.Handled = true; _magnifier.ZoomOut(); }
+    private void MagZoomIn_Click(object sender, RoutedEventArgs e) { e.Handled = true; _magnifier.ZoomIn(); }
+    private void MagStop_Click(object sender, RoutedEventArgs e) { e.Handled = true; _magnifier.Stop(); }
 
     private IDisposable HideForSnapshot()
     {
