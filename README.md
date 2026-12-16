@@ -27,7 +27,8 @@
 - 🎤 **Synced lyrics.** Turn them on in Settings and the playing song's lyrics follow along over its cover's colors.
 - 🔊 **Live toasts.** Volume, charger plugged in or out, low battery, copied text.
 - 📋 **Clipboard history.** Your last 20 copied texts, kept in memory only.
-- 🔍 **Magnifier.** A live lens and a presentation zoom, from the keyboard.
+- 🗂️ **File shelf.** Drop files on the island, then drag them into another app when you need them.
+- 🔍 **Magnifier.** A live lens and a presentation zoom, with zoom and stop buttons right on the island.
 - 🎨 **Color picker.** Grab any color on screen as a hex code.
 - 📌 **Always on top.** Stays above every app, even fullscreen video.
 - 🪶 **Light.** Native WPF with smooth spring animations, a small download and no background services.
@@ -92,6 +93,7 @@
 | **Hover** over the island | Open it |
 | **Scroll** on the island | Change the volume |
 | **Right-click** the island | Open Settings |
+| **Drag files** onto the island | Keep them on the Shelf; drag them out again to copy them into another app |
 | Click the **tray icon** | Settings, hide / show, tools, quit |
 
 ### ⌨️ Shortcuts
@@ -126,7 +128,7 @@ The island picks what to show in this order:
 
 - **Lens** (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>L</kbd>): a live loupe follows your cursor while the rest of the screen dims. It's click-through, so you keep working underneath, and it's hidden from screen capture, so it never magnifies itself.
 - **Presentation zoom** (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Z</kbd>): freezes the screen under your cursor and zooms in. Move to pan, scroll to zoom, <kbd>Esc</kbd> to exit.
-- **Zoom steps:** 125% → 150% → 200% → 300% → 400% → 500%. The island shows the current level.
+- **Zoom steps:** 125% → 150% → 200% → 300% → 400% → 500%. The island shows the current level, with − / + buttons and ✕ to stop. Handy when your hands are off the keyboard mid-presentation.
 
 ---
 
@@ -149,6 +151,7 @@ Right-click the island to open Settings. Every option saves the moment you chang
 ## 🔒 Privacy
 
 - Clipboard history stays **in memory only** and is gone when the app closes.
+- The file shelf keeps **only where your files are**, in memory. It never copies or moves them, and it's empty again after a restart.
 - Text that password managers mark as private is **never recorded**.
 - **Nothing is sent anywhere** unless you turn on synced lyrics in Settings. Then, for each song, its title, artist, album and length are looked up on [lrclib.net](https://lrclib.net). No account, cookies or identifiers are sent, though like any website lrclib.net sees your IP address.
 

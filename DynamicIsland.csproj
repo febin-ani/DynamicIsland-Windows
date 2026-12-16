@@ -22,11 +22,11 @@
     <PublishSingleFile>true</PublishSingleFile>
     <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
 
-    <Version>3.1.0</Version>
+    <Version>3.2.0</Version>
     <Authors>Febin</Authors>
     <Product>Dynamic Island for Windows</Product>
     <Copyright>Copyright (c) 2026 Febin</Copyright>
-    <Description>A Dynamic Island for Windows 10 and 11: media, volume, battery, clipboard and color picker.</Description>
+    <Description>A Dynamic Island for Windows 10 and 11: media, synced lyrics, volume, battery, clipboard, file shelf, magnifier and color picker.</Description>
   </PropertyGroup>
 
   <ItemGroup>
