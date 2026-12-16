@@ -150,7 +150,7 @@ Right-click the island to open Settings. Every option saves the moment you chang
 
 - Clipboard history stays **in memory only** and is gone when the app closes.
 - Text that password managers mark as private is **never recorded**.
-- **Nothing is sent anywhere** unless you turn on synced lyrics in Settings. Then, for each song, its title, artist, album and length are looked up on [lrclib.net](https://lrclib.net); nothing about you is sent.
+- **Nothing is sent anywhere** unless you turn on synced lyrics in Settings. Then, for each song, its title, artist, album and length are looked up on [lrclib.net](https://lrclib.net). No account, cookies or identifiers are sent, though like any website lrclib.net sees your IP address.
 
 | What | Where |
 |---|---|

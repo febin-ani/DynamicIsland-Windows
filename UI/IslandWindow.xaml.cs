@@ -56,6 +56,9 @@ public partial class IslandWindow : Window
     private readonly FileShelf _shelf = new();
     private readonly LyricsService _lyrics = new();
     private readonly DispatcherTimer _lyricsTimer = new() { Interval = TimeSpan.FromMilliseconds(200) };
+    // Music apps report a new song's title before its length; wait for the details to settle (and for
+    // quick skipping to stop) so each song is looked up once, with the right length.
+    private readonly DispatcherTimer _lyricsDelay = new() { Interval = TimeSpan.FromMilliseconds(900) };
     private LyricsResult? _lyricsResult;
     private string? _lyricsKey;          // the song the Lyrics tab is showing (or looking up)
     private int _lyricIndex = -2;        // current line; -2 = not placed yet
@@ -118,6 +121,7 @@ public partial class IslandWindow : Window
         MediaTab.Checked += (_, _) => SelectTab(Tab.Media);
         LyricsTab.Checked += (_, _) => SelectTab(Tab.Lyrics);
         _lyricsTimer.Tick += (_, _) => FollowLyrics();
+        _lyricsDelay.Tick += (_, _) => { _lyricsDelay.Stop(); LookUpLyrics(); };
         _settings.Changed += UpdateLyrics;
         ClipTab.Checked += (_, _) => SelectTab(Tab.Clipboard);
         ShelfTab.Checked += (_, _) => SelectTab(Tab.Shelf);
@@ -836,13 +840,14 @@ public partial class IslandWindow : Window
     private bool LyricsAllowed =>
         _settings.ShowLyrics && _nowPlaying is { IsVideo: false, AudioOnly: false } s && s.Artist.Length > 0;
 
-    /// <summary>Shows or hides the Lyrics tab, and looks the song up when it changes.</summary>
-    private async void UpdateLyrics()
+    /// <summary>Shows or hides the Lyrics tab, and schedules a lookup when the song changes.</summary>
+    private void UpdateLyrics()
     {
         bool allowed = LyricsAllowed;
         LyricsTab.Visibility = allowed ? Visibility.Visible : Visibility.Collapsed;
         if (!allowed)
         {
+            _lyricsDelay.Stop();
             _lyricsKey = null;
             _lyricsResult = null;
             if (LyricsTab.IsChecked == true) SelectTab(Tab.Media);
@@ -856,6 +861,16 @@ public partial class IslandWindow : Window
         if (key == _lyricsKey) return;
         _lyricsKey = key;
         ShowLyrics(LyricsResult.Of(key, LyricsState.Loading));
+        _lyricsDelay.Stop();
+        _lyricsDelay.Start();
+    }
+
+    private async void LookUpLyrics()
+    {
+        if (!LyricsAllowed) return;
+        var song = _nowPlaying!;
+        string key = LyricsService.KeyOf(song);
+        if (key != _lyricsKey) return; // changed again; that change scheduled its own lookup
 
         LyricsResult result;
         try { result = await _lyrics.GetAsync(song); }
@@ -911,13 +926,18 @@ public partial class IslandWindow : Window
         if (_lyricsResult is not { State: LyricsState.Synced } r || _nowPlaying == null || LyricsLines.Children.Count == 0) return;
         int i = Lrc.IndexAt(r.Lines, _nowPlaying.LivePosition);
         if (i == _lyricIndex) return;
+        var line = (FrameworkElement)LyricsLines.Children[Math.Max(i, 0)];
+        if (line.ActualHeight <= 0) return; // not laid out yet; try again on the next tick
+
         bool placed = _lyricIndex != -2;
-        if (_lyricIndex >= 0 && _lyricIndex < LyricsLines.Children.Count) Fade(LyricsLines.Children[_lyricIndex], 0.4);
+        if (!placed)
+        {
+            // Placing afresh (tab reopened, new lyrics): whichever line was bright before may no longer be current.
+            foreach (UIElement e in LyricsLines.Children) { e.BeginAnimation(OpacityProperty, null); e.Opacity = 0.4; }
+        }
+        else if (_lyricIndex >= 0 && _lyricIndex < LyricsLines.Children.Count) Fade(LyricsLines.Children[_lyricIndex], 0.4);
         _lyricIndex = i;
         if (i >= 0) Fade(LyricsLines.Children[i], 1);
-
-        var line = (FrameworkElement)LyricsLines.Children[Math.Max(i, 0)];
-        if (line.ActualHeight <= 0) { _lyricIndex = -2; return; } // not laid out yet; try again on the next tick
         double top = line.TranslatePoint(new Point(0, 0), LyricsLines).Y;
         double target = LyricsViewport.ActualHeight / 2 - top - line.ActualHeight / 2;
         if (!placed) { LyricsScroll.BeginAnimation(TranslateTransform.YProperty, null); LyricsScroll.Y = target; return; }
@@ -1104,7 +1124,7 @@ public partial class IslandWindow : Window
     {
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;
         if (_animating) CompositionTarget.Rendering -= OnFrame;
-        foreach (var t in new[] { _expandDelay, _collapseDelay, _toastTimer, _progressTimer, _fullscreenTimer, _lyricsTimer }) t.Stop();
+        foreach (var t in new[] { _expandDelay, _collapseDelay, _toastTimer, _progressTimer, _fullscreenTimer, _lyricsTimer, _lyricsDelay }) t.Stop();
         _settings.Changed -= UpdateLyrics;
         _lyrics.Dispose();
         _magnifier.Dispose();
