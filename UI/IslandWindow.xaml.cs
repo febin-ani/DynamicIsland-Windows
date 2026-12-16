@@ -271,6 +271,7 @@ public partial class IslandWindow : Window
         ShowPanel(ToastPanel, mode is Mode.Toast or Mode.Magnifier, shape);
         MagnifierControls.Visibility = mode == Mode.Magnifier ? Visibility.Visible : Visibility.Collapsed;
         ToastValue.Visibility = mode == Mode.Magnifier ? Visibility.Collapsed : Visibility.Visible;
+        if (mode == Mode.Magnifier) ShowMagnifierStatus();
         ShowPanel(ExpandedPanel, mode == Mode.Expanded, shape);
         UpdateBanner(mode);
 
@@ -438,8 +439,9 @@ public partial class IslandWindow : Window
 
         if (_magnifier.IsActive)
         {
+            _expandDelay.Stop();
             if (!_toastActive) ShowMagnifierStatus();
-            UpdateMagnifierControls();
+            else UpdateMagnifierControls();
             if (_userHidden) ToggleVisibility();
             if (_source != null) Native.ReassertTopmost(_source.Handle); // stay above the overlays
         }
