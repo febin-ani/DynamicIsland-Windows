@@ -155,6 +155,18 @@
                     </Rectangle>
                 </Grid>
 
+                <!-- LYRICS BACKDROP: a slow gradient from the cover's color behind the Lyrics tab -->
+                <Rectangle x:Name="LyricsBackdrop" Width="410" Height="214" HorizontalAlignment="Center" VerticalAlignment="Center"
+                           Opacity="0" IsHitTestVisible="False">
+                    <Rectangle.Fill>
+                        <LinearGradientBrush x:Name="LyricsGradient" StartPoint="0,0" EndPoint="1,1">
+                            <GradientStop x:Name="LyricsStop0" Color="#2C2C2E" Offset="0"/>
+                            <GradientStop x:Name="LyricsStop1" Color="#1C1C1E" Offset="0.55"/>
+                            <GradientStop Color="#0B0B0C" Offset="1"/>
+                        </LinearGradientBrush>
+                    </Rectangle.Fill>
+                </Rectangle>
+
                 <!-- COMPACT: now playing -->
                 <Grid x:Name="CompactPanel" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="4,0,10,0">
                     <Grid.ColumnDefinitions>
@@ -228,6 +240,7 @@
                     <DockPanel Margin="0,0,0,10">
                         <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
                             <ToggleButton x:Name="MediaTab" Content="Now Playing" Style="{StaticResource TabButton}" IsChecked="True" Click="MediaTab_Click"/>
+                            <ToggleButton x:Name="LyricsTab" Content="Lyrics" Style="{StaticResource TabButton}" Visibility="Collapsed" Click="LyricsTab_Click"/>
                             <ToggleButton x:Name="ClipTab" Content="Clipboard" Style="{StaticResource TabButton}" Click="ClipTab_Click"/>
                             <ToggleButton x:Name="ShelfTab" Content="Shelf" Style="{StaticResource TabButton}" Click="ShelfTab_Click"/>
                             <ToggleButton x:Name="ToolsTab" Content="Tools" Style="{StaticResource TabButton}" Click="ToolsTab_Click"/>
@@ -292,6 +305,29 @@
 
                         <TextBlock x:Name="NothingPlaying" Grid.RowSpan="3" Text="Nothing playing" Foreground="{StaticResource Dim}"
                                    FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
+                    </Grid>
+
+                    <!-- Lyrics view: lines slide up as the song plays; the current one is bright -->
+                    <Grid x:Name="LyricsView" Grid.Row="1" Visibility="Collapsed">
+                        <!-- A Canvas, not a Grid: a Grid clips the tall list to the view's height before it slides,
+                             so the slid lines would land outside their own clip and vanish. -->
+                        <Canvas x:Name="LyricsViewport" ClipToBounds="True">
+                            <Canvas.OpacityMask>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                    <GradientStop Color="Transparent" Offset="0"/>
+                                    <GradientStop Color="Black" Offset="0.14"/>
+                                    <GradientStop Color="Black" Offset="0.86"/>
+                                    <GradientStop Color="Transparent" Offset="1"/>
+                                </LinearGradientBrush>
+                            </Canvas.OpacityMask>
+                            <StackPanel x:Name="LyricsLines" Width="{Binding ActualWidth, ElementName=LyricsViewport}">
+                                <StackPanel.RenderTransform>
+                                    <TranslateTransform x:Name="LyricsScroll"/>
+                                </StackPanel.RenderTransform>
+                            </StackPanel>
+                        </Canvas>
+                        <TextBlock x:Name="LyricsStatus" Foreground="{StaticResource Dim}" FontSize="13" FontWeight="SemiBold"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Grid>
 
                     <!-- Tools view -->
