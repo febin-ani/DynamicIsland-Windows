@@ -148,6 +148,7 @@ public partial class IslandWindow : Window
         Native.MakeToolWindow(hwnd); // no taskbar button, no Alt+Tab entry, never steals focus
 
         _source = HwndSource.FromHwnd(hwnd);
+        _magnifier.HostHandle = hwnd;
         _source.AddHook(WndProc);
 
         _clipboard = new ClipboardWatcher(_source);
