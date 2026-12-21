@@ -19,7 +19,7 @@ namespace DynamicIsland.UI;
 
 public partial class IslandWindow : Window
 {
-    private enum Mode { Idle, Compact, Toast, Magnifier, Expanded }
+    private enum Mode { Idle, Privacy, Compact, Toast, Magnifier, Expanded }
     private enum Tab { Media, Lyrics, Clipboard, Shelf, Tools }
 
     private readonly record struct Shape(double W, double H, double R);
@@ -27,7 +27,9 @@ public partial class IslandWindow : Window
     private readonly Shape CompactShape; // same height as idle: resting, the notch never grows taller
     private static readonly Shape ToastShape = new(320, 40, 20);
     private static readonly Shape MagnifierShape = new(380, 40, 20);
-    private static readonly Shape ExpandedShape = new(410, 214, 34);
+    // A line naming what uses the camera / microphone makes the expanded island a little taller.
+    private Shape ExpandedShape => new(410, _priv.Any ? 238 : 214, 34);
+    private Shape PrivacyShape => new(_idleW, _idleH, _idleH / 2);
 
     // Same Ctrl+Alt shortcuts as the original Dynamic Island.
     private enum Hotkey
@@ -51,6 +53,8 @@ public partial class IslandWindow : Window
     private MediaSnapshot? _systemMedia;
     private readonly VolumeService _volume = new();
     private readonly BatteryService _battery = new();
+    private readonly PrivacyService _privacy = new();
+    private PrivacyState _priv = PrivacyState.None;
     private readonly MagnifierController _magnifier = new();
     private ClipboardWatcher? _clipboard;
     private readonly FileShelf _shelf = new();
@@ -65,7 +69,9 @@ public partial class IslandWindow : Window
     private bool _lyricsGradientRunning;
     private HwndSource? _source;
 
-    private readonly Shape IdleShape;
+    private readonly double _idleW, _idleH;
+    // When idle the island rests as a small circle (setting IdleCircle), or as the IdleWidth pill.
+    private Shape IdleShape => new(_settings.IdleCircle ? _idleH : _idleW, _idleH, _idleH / 2);
     private readonly Spring _w, _h, _r;
     private bool _animating;
     private TimeSpan _lastFrame;
@@ -92,7 +98,8 @@ public partial class IslandWindow : Window
         _settings = settings;
         // Idle size comes from settings.json (IdleWidth / IdleHeight); fully rounded ends.
         double iw = Math.Clamp(settings.IdleWidth, 60, 300), ih = Math.Clamp(settings.IdleHeight, 16, 60);
-        IdleShape = new Shape(iw, ih, ih / 2);
+        _idleW = iw; _idleH = ih;
+        if (settings.IdleCircle) iw = ih;
         CompactShape = new Shape(270, ih, ih / 2);
         _w = new Spring(iw); _h = new Spring(ih); _r = new Spring(ih / 2);
         InitializeComponent();
@@ -123,6 +130,7 @@ public partial class IslandWindow : Window
         _lyricsTimer.Tick += (_, _) => FollowLyrics();
         _lyricsDelay.Tick += (_, _) => { _lyricsDelay.Stop(); LookUpLyrics(); };
         _settings.Changed += UpdateLyrics;
+        _settings.Changed += () => { if (_mode == Mode.Idle) ApplyMode(Mode.Idle); }; // circle on/off, live
         ClipTab.Checked += (_, _) => SelectTab(Tab.Clipboard);
         ShelfTab.Checked += (_, _) => SelectTab(Tab.Shelf);
         ToolsTab.Checked += (_, _) => SelectTab(Tab.Tools);
@@ -157,8 +165,10 @@ public partial class IslandWindow : Window
         _battery.Plugged += s => Dispatcher.BeginInvoke(() => OnBatteryToast(s, "Charging"));
         _battery.Unplugged += s => Dispatcher.BeginInvoke(() => OnBatteryToast(s, "On battery"));
         _battery.Low += s => Dispatcher.BeginInvoke(() => OnBatteryToast(s, "Battery low"));
+        _privacy.Changed += () => Dispatcher.BeginInvoke(OnPrivacyChanged);
         _volume.Start();
         _battery.Start();
+        _privacy.Start();
 
         _magnifier.Changed += OnMagnifierChanged;
         _magnifier.HideHostForSnapshot = HideForSnapshot;
@@ -274,6 +284,7 @@ public partial class IslandWindow : Window
                   : _toastActive ? Mode.Toast
                   : _magnifier.IsActive ? Mode.Magnifier
                   : _nowPlaying != null ? Mode.Compact
+                  : _priv.Any ? Mode.Privacy
                   : Mode.Idle;
         if (next != _mode) ApplyMode(next);
     }
@@ -284,6 +295,7 @@ public partial class IslandWindow : Window
         var shape = mode switch
         {
             Mode.Compact => CompactShape,
+            Mode.Privacy => PrivacyShape,
             Mode.Toast => ToastShape,
             Mode.Magnifier => MagnifierShape,
             Mode.Expanded => ExpandedShape,
@@ -293,6 +305,7 @@ public partial class IslandWindow : Window
         StartAnimation();
 
         ShowPanel(CompactPanel, mode == Mode.Compact, shape);
+        ShowPanel(PrivacyPanel, mode == Mode.Privacy, shape);
         ShowPanel(ToastPanel, mode is Mode.Toast or Mode.Magnifier, shape);
         MagnifierControls.Visibility = mode == Mode.Magnifier ? Visibility.Visible : Visibility.Collapsed;
         ToastValue.Visibility = mode == Mode.Magnifier ? Visibility.Collapsed : Visibility.Visible;
@@ -1100,6 +1113,29 @@ public partial class IslandWindow : Window
         Bars.Opacity = run ? 1 : 0.5;
     }
 
+    // ---------- camera / microphone ----------
+
+    private void OnPrivacyChanged()
+    {
+        _priv = _privacy.Current;
+        PrivacyCam.Visibility = PrivacyRowCam.Visibility = _priv.Camera ? Visibility.Visible : Visibility.Collapsed;
+        PrivacyMic.Visibility = PrivacyRowMic.Visibility = _priv.Mic ? Visibility.Visible : Visibility.Collapsed;
+        PrivacyRow.Visibility = _priv.Any ? Visibility.Visible : Visibility.Collapsed;
+        PrivacyMicApps.Text = string.Join(", ", _priv.MicApps);
+        CompactPrivacyDot.Visibility = _priv.Any ? Visibility.Visible : Visibility.Collapsed;
+        CompactPrivacyDot.Fill = (Brush)FindResource(_priv.Camera ? "CameraGreen" : "MicOrange");
+
+        if (_mode == Mode.Expanded)
+        {
+            // Grow or shrink in place for the extra line, without replaying the whole expand.
+            var shape = ExpandedShape;
+            _h.Target = shape.H;
+            ExpandedPanel.Height = shape.H - ExpandedPanel.Margin.Top - ExpandedPanel.Margin.Bottom;
+            StartAnimation();
+        }
+        Resolve();
+    }
+
     // ---------- battery ----------
 
     private void UpdateBattery()
@@ -1139,6 +1175,7 @@ public partial class IslandWindow : Window
         foreach (var h in _hooks) if (h != IntPtr.Zero) UnhookWinEvent(h);
         _volume.Dispose();
         _battery.Dispose();
+        _privacy.Dispose();
     }
 }
 

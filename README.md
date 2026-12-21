@@ -25,6 +25,8 @@
 - 🎵 **Now Playing for everything.** Spotify, YouTube in any browser, video players, podcasts. Apps that don't report to Windows' media controls are still caught from their sound.
 - 🖼️ **Artwork banner.** The album cover or video thumbnail fills the island when it opens.
 - 🎤 **Synced lyrics.** Turn them on in Settings and the playing song's lyrics follow along over its cover's colors.
+- 🟢 **Camera and mic dots.** A green dot while the camera is on, an orange one while any app records from the mic. Hover to see which apps.
+- ⚫ **Rests as a circle.** When nothing is happening the island shrinks to a small dot.
 - 🔊 **Live toasts.** Volume, charger plugged in or out, low battery, copied text.
 - 📋 **Clipboard history.** Your last 20 copied texts, kept in memory only.
 - 🗂️ **File shelf.** Drop files on the island, then drag them into another app when you need them.
@@ -137,6 +139,7 @@ The island picks what to show in this order:
 Right-click the island to open Settings. Every option saves the moment you change it.
 
 - **Start with Windows**
+- **Shrink to a small circle when idle** (on by default)
 - **Expand on hover**
 - **Stay on top of every app, even fullscreen video** (on by default)
 - **Hide during fullscreen apps and games** (only when the option above is off)
@@ -153,6 +156,7 @@ Right-click the island to open Settings. Every option saves the moment you chang
 - Clipboard history stays **in memory only** and is gone when the app closes.
 - The file shelf keeps **only where your files are**, in memory. It never copies or moves them, and it's empty again after a restart.
 - Text that password managers mark as private is **never recorded**.
+- The camera and mic dots only check **whether** they're in use: the webcam's power state and Windows' list of recording apps. Nothing is recorded or opened.
 - **Nothing is sent anywhere** unless you turn on synced lyrics in Settings. Then, for each song, its title, artist, album and length are looked up on [lrclib.net](https://lrclib.net). No account, cookies or identifiers are sent, though like any website lrclib.net sees your IP address.
 
 | What | Where |

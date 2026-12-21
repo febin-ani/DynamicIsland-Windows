@@ -16,6 +16,8 @@ internal sealed class AppSettings
     public bool AlwaysOnTop { get; set; } = true;
     /// <summary>Opt-in: the only setting that lets the app go online (to look up lyrics on lrclib.net).</summary>
     public bool ShowLyrics { get; set; } = false;
+    /// <summary>Shrink to a small circle while nothing is happening.</summary>
+    public bool IdleCircle { get; set; } = true;
     public double IdleWidth { get; set; } = 100;
     public double IdleHeight { get; set; } = 26;
 

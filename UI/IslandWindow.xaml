@@ -14,6 +14,8 @@
         <FontFamily x:Key="Icons">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
         <SolidColorBrush x:Key="Dim" Color="#8E8E93"/>
         <SolidColorBrush x:Key="Track" Color="#3A3A3C"/>
+        <SolidColorBrush x:Key="CameraGreen" Color="#30D158"/>
+        <SolidColorBrush x:Key="MicOrange" Color="#FF9F0A"/>
 
         <Style x:Key="IconButton" TargetType="Button">
             <Setter Property="Foreground" Value="White"/>
@@ -173,6 +175,7 @@
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <Border x:Name="CompactArtBox" Width="18" Height="18" CornerRadius="5" Background="#2C2C2E" VerticalAlignment="Center">
                         <Border.Clip>
@@ -191,6 +194,20 @@
                         <Rectangle Width="2.5" Height="11" RadiusX="1.5" RadiusY="1.5" Margin="1,0" RenderTransformOrigin="0.5,0.5"><Rectangle.RenderTransform><ScaleTransform ScaleY="0.7"/></Rectangle.RenderTransform></Rectangle>
                         <Rectangle Width="2.5" Height="11" RadiusX="1.5" RadiusY="1.5" Margin="1,0" RenderTransformOrigin="0.5,0.5"><Rectangle.RenderTransform><ScaleTransform ScaleY="0.5"/></Rectangle.RenderTransform></Rectangle>
                         <Rectangle Width="2.5" Height="11" RadiusX="1.5" RadiusY="1.5" Margin="1,0" RenderTransformOrigin="0.5,0.5"><Rectangle.RenderTransform><ScaleTransform ScaleY="0.8"/></Rectangle.RenderTransform></Rectangle>
+                    </StackPanel>
+                    <Ellipse x:Name="CompactPrivacyDot" Grid.Column="3" Width="6" Height="6" Margin="7,0,0,0"
+                             VerticalAlignment="Center" Visibility="Collapsed"/>
+                </Grid>
+
+                <!-- PRIVACY: camera / microphone in use while nothing else is showing -->
+                <Grid x:Name="PrivacyPanel" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <StackPanel x:Name="PrivacyCam" Orientation="Horizontal" Margin="4,0">
+                            <Ellipse Width="7" Height="7" Fill="{StaticResource CameraGreen}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <StackPanel x:Name="PrivacyMic" Orientation="Horizontal" Margin="4,0">
+                            <Ellipse Width="7" Height="7" Fill="{StaticResource MicOrange}" VerticalAlignment="Center"/>
+                        </StackPanel>
                     </StackPanel>
                 </Grid>
 
@@ -234,6 +251,7 @@
                 <Grid x:Name="ExpandedPanel" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="18,14,18,14">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
 
@@ -251,8 +269,22 @@
                         </StackPanel>
                     </DockPanel>
 
+                    <!-- What is using the camera / microphone (only while something is) -->
+                    <StackPanel x:Name="PrivacyRow" Grid.Row="1" Orientation="Horizontal" Margin="2,-2,0,8" Visibility="Collapsed">
+                        <StackPanel x:Name="PrivacyRowCam" Orientation="Horizontal" Margin="0,0,16,0">
+                            <Ellipse Width="7" Height="7" Fill="{StaticResource CameraGreen}" VerticalAlignment="Center"/>
+                            <TextBlock Text="Camera on" Foreground="White" FontSize="11.5" FontWeight="SemiBold" Margin="7,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <StackPanel x:Name="PrivacyRowMic" Orientation="Horizontal">
+                            <Ellipse Width="7" Height="7" Fill="{StaticResource MicOrange}" VerticalAlignment="Center"/>
+                            <TextBlock Text="Microphone" Foreground="White" FontSize="11.5" FontWeight="SemiBold" Margin="7,0,0,0" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="PrivacyMicApps" Foreground="{StaticResource Dim}" FontSize="11.5" Margin="6,0,0,0"
+                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="200"/>
+                        </StackPanel>
+                    </StackPanel>
+
                     <!-- Media view -->
-                    <Grid x:Name="MediaView" Grid.Row="1">
+                    <Grid x:Name="MediaView" Grid.Row="2">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
@@ -308,7 +340,7 @@
                     </Grid>
 
                     <!-- Lyrics view: lines slide up as the song plays; the current one is bright -->
-                    <Grid x:Name="LyricsView" Grid.Row="1" Visibility="Collapsed">
+                    <Grid x:Name="LyricsView" Grid.Row="2" Visibility="Collapsed">
                         <!-- A Canvas, not a Grid: a Grid clips the tall list to the view's height before it slides,
                              so the slid lines would land outside their own clip and vanish. -->
                         <Canvas x:Name="LyricsViewport" ClipToBounds="True">
@@ -331,7 +363,7 @@
                     </Grid>
 
                     <!-- Tools view -->
-                    <Grid x:Name="ToolsView" Grid.Row="1" Visibility="Collapsed">
+                    <Grid x:Name="ToolsView" Grid.Row="2" Visibility="Collapsed">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="*"/>
                             <RowDefinition Height="Auto"/>
@@ -364,7 +396,7 @@
                     </Grid>
 
                     <!-- Shelf view: files dropped on the island, dragged out into other apps -->
-                    <Grid x:Name="ShelfView" Grid.Row="1" Visibility="Collapsed">
+                    <Grid x:Name="ShelfView" Grid.Row="2" Visibility="Collapsed">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
@@ -424,7 +456,7 @@
                     </Grid>
 
                     <!-- Clipboard view -->
-                    <Grid x:Name="ClipView" Grid.Row="1" Visibility="Collapsed">
+                    <Grid x:Name="ClipView" Grid.Row="2" Visibility="Collapsed">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
